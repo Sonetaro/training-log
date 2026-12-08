@@ -101,3 +101,7 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 .menu-exercise .checkbox { margin: 6px 0 0; color: var(--muted); font-size: .8125rem; }
 #menuStatus { min-height: 24px; }
 @media (max-width: 480px) { .menu-heading, .menu-fields { grid-template-columns: minmax(0, 1fr) 64px 36px; gap: 5px; } }
+
+/* Auth gate: never render the private app before authentication. */
+[hidden] { display: none !important; }
+.auth-actions { margin-top: 18px; }

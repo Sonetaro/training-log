@@ -1,8 +1,11 @@
 'use strict';
 
+window.startTrainingApp = function (userId) {
+  if (!userId || typeof userId !== 'string') throw new Error('Authentication required');
+
 const model = TrainingModel;
 const element = id => document.getElementById(id);
-const storageKey = 'ab-training-data-v2';
+const storageKey = 'ab-training-data-v2:user:' + userId;
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 let storageBlocked = false;
 let data;
@@ -12,7 +15,7 @@ try {
     data = JSON.parse(saved);
     if (!model.validateData(data)) throw Error('保存データの形式を確認できません');
   } else {
-    data = model.migrate(JSON.parse(localStorage.getItem('ab-training-log-v1') || '[]'), JSON.parse(localStorage.getItem('ab-training-draft-v1') || 'null'));
+    data = model.empty();
   }
 } catch (error) {
   data = model.empty();
@@ -331,3 +334,5 @@ window.addEventListener('storage', event => {
 window.addEventListener('pagehide', () => persist(false));
 persist();
 renderRecord();
+
+};

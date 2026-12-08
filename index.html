@@ -10,10 +10,21 @@
   <script src="config.js" defer></script>
   <script src="model.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3" defer></script>
+  <script src="auth.js" defer></script>
 </head>
 <body>
-  <main>
-    <header class="app-header"><h1>トレーニング記録</h1><span class="muted">A / B</span></header>
+  <main id="authPanel">
+    <h1>トレーニング記録</h1>
+    <p id="authStatus" role="status">ログイン状態を確認しています…</p>
+    <form id="authForm" hidden>
+      <label for="authEmail">メールアドレス</label><input id="authEmail" type="email" autocomplete="email" required>
+      <label for="authPassword">パスワード</label><input id="authPassword" type="password" autocomplete="current-password" required>
+      <div class="row wrap auth-actions"><button class="primary" type="submit">ログイン</button><button id="authSignUp" type="button">新規登録</button></div>
+    </form>
+  </main>
+  <main id="protectedApp" hidden inert>
+    <header class="app-header"><h1>トレーニング記録</h1><button id="authSignOut" type="button" class="text-button">ログアウト</button></header>
     <nav class="tabs" aria-label="メインメニュー">
       <button data-tab="record" class="active" aria-current="page">記録</button>
       <button data-tab="history">履歴</button>
