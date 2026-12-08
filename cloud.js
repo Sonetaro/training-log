@@ -1,0 +1,199 @@
+'use strict';
+
+const TrainingCloud = (() => {
+  const metaKey = 'ab-training-cloud-v1';
+  const recoveryKey = 'ab-training-cloud-recovery-v1';
+  // Dashboard invitations use an implicit callback; normal email logins use PKCE.
+  const authFlowForUrl = url => {
+    const hash = new URLSearchParams(new URL(url).hash.slice(1));
+    return hash.get('type') === 'invite' && hash.has('access_token') && hash.has('refresh_token') ? 'implicit' : 'pkce';
+  };
+  const element = id => document.getElementById(id);
+  const messages = { syncing: '同期中', pending: '端末に保存 · 同期待ち', editing: '編集中 · 反映待ち', synced: '同期済み', conflict: '同期内容の確認', error: '端末に保存 · 再試行待ち' };
+  const configured = config => {
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.url) || typeof config.publishableKey !== 'string') return false;
+    if (config.publishableKey.startsWith('sb_publishable_')) return true;
+    try {
+      const payload = config.publishableKey.split('.')[1];
+      return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))).role === 'anon';
+    } catch { return false; }
+  };
+  const loadLibrary = () => new Promise((resolve, reject) => {
+    if (globalThis.supabase?.createClient) { resolve(globalThis.supabase); return; }
+    const script = document.createElement('script');
+    script.src = 'vendor/supabase-2.120.0.js';
+    script.onload = () => globalThis.supabase?.createClient ? resolve(globalThis.supabase) : reject(Error('ログイン機能を読み込めませんでした。'));
+    script.onerror = () => { script.remove(); reject(Error('ログイン機能を読み込めませんでした。')); };
+    document.head.append(script);
+  });
+  const timeoutFetch = (input, init = {}) => {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    init.signal?.addEventListener('abort', abort, { once: true });
+    if (init.signal?.aborted) controller.abort();
+    const timer = setTimeout(abort, 15000);
+    return fetch(input, { ...init, signal: controller.signal }).finally(() => { clearTimeout(timer); init.signal?.removeEventListener('abort', abort); });
+  };
+
+  function create({ config, model, read, apply, canApply, blocked }) {
+    let client, engine, session, retryTimer, pullTimer, initialized = false, stopped = false, lastError = '', starting;
+    const setStatus = (status, error) => {
+      element('cloudAction').textContent = messages[status] || status;
+      if (['syncing', 'synced', 'conflict'].includes(status)) lastError = '';
+      if (error) lastError = 'クラウドへ接続できません。端末の記録を残して再試行します。';
+      element('cloudMessage').textContent = lastError || (status === 'synced' ? '記録とメニューを同期しました。' : messages[status] || status);
+      if (status === 'error') schedule(15000);
+      if (status === 'pending') schedule(800);
+      renderConflict();
+    };
+    const checkRow = (row, userId) => {
+      if (!row || row.user_id !== userId || !Number.isSafeInteger(row.revision) || row.revision < 1 || typeof row.deleted !== 'boolean' || (row.deleted ? row.payload !== null : !TrainingSync.validPayload(row.item_key, row.payload, model))) throw Error('同期データの形式を確認できません。');
+      return row;
+    };
+    async function request(userId, path, options = {}) {
+      const { data, error } = await client.auth.getSession();
+      if (error || !data.session || data.session.user.id !== userId || !session || session.user.id !== userId || stopped || blocked()) throw Error('ログインを確認してください。');
+      const response = await timeoutFetch(config.url + '/rest/v1/' + path, {
+        ...options,
+        headers: { apikey: config.publishableKey, Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' },
+      });
+      if (!response.ok) throw Error('Cloud request failed: ' + response.status);
+      return response.json();
+    }
+    const transport = {
+      async list(userId) {
+        const rows = [];
+        let cursor = '';
+        while (true) {
+          const query = new URLSearchParams({ select: 'user_id,item_key,payload,deleted,revision,updated_at', user_id: 'eq.' + userId, item_key: 'gt.' + cursor, order: 'item_key.asc', limit: '500' });
+          const data = await request(userId, 'training_items?' + query);
+          if (!Array.isArray(data)) throw Error('同期結果を確認できません。');
+          for (const row of data) rows.push(checkRow(row, userId));
+          if (data.length < 500) return rows;
+          cursor = data.at(-1).item_key;
+        }
+      },
+      async put(userId, key, payload, revision) {
+        const data = await request(userId, 'rpc/save_training_item', { method: 'POST', body: JSON.stringify({ p_item_key: key, p_payload: payload, p_base_revision: revision }) });
+        if (typeof data?.ok !== 'boolean') throw Error('同期結果を確認できません。');
+        checkRow(data.item, userId);
+        return data;
+      },
+    };
+    function renderConflict() {
+      const first = Object.entries(engine?.conflicts || {})[0];
+      element('cloudConflict').hidden = !first;
+      if (!first) return;
+      const [key, remote] = first;
+      const local = read(engine.meta.base)[key];
+      const describe = payload => !payload ? '削除済み' : key === 'menus' ? Object.entries(payload).map(([mode, menu]) => mode + ' · ' + menu.label + '\n' + menu.exercises.map(([name, count]) => name + ' ' + count + 'セット').join('\n')).join('\n\n') : payload.date + ' · ' + payload.mode + '\n' + payload.exercises.map(exercise => exercise.name + '\n' + exercise.sets.filter(model.entered).map(set => (set.w === '' ? '自重 / 未入力' : set.w + ' kg') + ' × ' + (set.r || '未入力') + '回').join(' / ')).join('\n');
+      element('localConflict').textContent = describe(local);
+      element('remoteConflict').textContent = describe(TrainingSync.valueOf(remote));
+    }
+    function schedule(delay = 800) {
+      clearTimeout(retryTimer);
+      if (!session || stopped || blocked() || !navigator.onLine) return;
+      retryTimer = setTimeout(() => { void sync(); }, delay);
+    }
+    async function sync() {
+      if (!session || stopped || blocked() || !engine) return;
+      if (!navigator.onLine) { setStatus('pending'); return; }
+      await engine.sync();
+    }
+    async function useSession(next) {
+      if (stopped) return;
+      try {
+        engine.bind(next?.user.id || null);
+        session = next;
+        element('cloudLoginForm').hidden = !!next;
+        element('cloudSignedIn').hidden = !next;
+        element('cloudEmailDisplay').textContent = next?.user.email || '';
+        if (next) { lastError = ''; schedule(0); }
+        else { clearTimeout(retryTimer); setStatus('ログインして同期'); }
+      } catch (error) {
+        engine.bind(null);
+        session = null;
+        lastError = error.message;
+        setStatus('接続先の確認');
+        element('cloudLoginForm').hidden = true;
+        element('cloudSignedIn').hidden = false;
+        element('cloudEmailDisplay').textContent = next?.user.email || '';
+      }
+    }
+    async function start() {
+      if (!configured(config)) return;
+      if (starting) return starting;
+      element('cloudAction').hidden = false;
+      starting = (async () => {
+        try {
+          const raw = localStorage.getItem(metaKey);
+          const meta = raw ? JSON.parse(raw) : TrainingSync.blankMeta();
+          engine = new TrainingSync.Engine({ project: config.url, meta, read, apply, canApply, saveMeta: value => localStorage.setItem(metaKey, JSON.stringify(value)), transport, onStatus: setStatus });
+          const library = await loadLibrary();
+          client = library.createClient(config.url, config.publishableKey, { auth: { storageKey: 'ab-training-auth-' + new URL(config.url).hostname, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: authFlowForUrl(window.location.href) }, global: { fetch: timeoutFetch } });
+          client.auth.onAuthStateChange((event, next) => { if (engine.userId && next?.user.id !== engine.userId) { engine.bind(null); session = null; } setTimeout(() => { void useSession(next); }, 0); });
+          const { data, error } = await client.auth.getSession();
+          if (error) throw error;
+          initialized = true;
+          await useSession(data.session);
+          pullTimer = setInterval(() => { if (!document.hidden) void sync(); }, 30000);
+        } catch (error) {
+          lastError = error instanceof SyntaxError || !engine ? '同期情報を読み込めません。記録を保護するため同期を停止しています。' : 'ログイン機能を読み込めませんでした。接続を確認して再試行してください。';
+          setStatus('同期の準備を確認');
+        }
+      })().finally(() => { starting = null; });
+      return starting;
+    }
+    element('cloudAction').onclick = async () => {
+      element('cloudDialog').showModal();
+      if (!initialized) await start();
+      else await sync();
+    };
+    element('closeCloud').onclick = () => element('cloudDialog').close();
+    element('cloudLoginForm').onsubmit = async event => {
+      event.preventDefault();
+      if (!client) { element('cloudMessage').textContent = '接続の準備が完了していません。'; return; }
+      const button = element('sendLogin');
+      button.disabled = true;
+      element('cloudMessage').textContent = 'ログイン用のメールを送っています…';
+      try {
+        const { error } = await client.auth.signInWithOtp({ email: element('cloudEmail').value.trim(), options: { shouldCreateUser: false, emailRedirectTo: config.redirectUrl } });
+        if (error) throw error;
+        element('cloudMessage').textContent = 'メールのリンクを、このアプリを使っているブラウザーで開いてください。';
+      } catch (error) { element('cloudMessage').textContent = '送信できませんでした。登録したメールアドレスと通信状態を確認し、少し待って再試行してください。'; }
+      finally { button.disabled = false; }
+    };
+    element('cloudSignOut').onclick = async () => {
+      if (!client) return;
+      try {
+        const { error } = await client.auth.signOut({ scope: 'local' });
+        if (error) throw error;
+        await useSession(null);
+        element('cloudMessage').textContent = 'ログアウトしました。端末の記録は残っています。';
+      } catch (error) { element('cloudMessage').textContent = 'ログアウトできませんでした。接続を確認して再試行してください。'; }
+    };
+    for (const choice of ['local', 'remote']) element('use' + (choice === 'local' ? 'Local' : 'Remote')).onclick = async () => {
+      const key = Object.keys(engine?.conflicts || {})[0];
+      if (!key || blocked()) return;
+      try {
+        await engine.resolve(key, choice, value => {
+          const history = JSON.parse(localStorage.getItem(recoveryKey) || '[]');
+          localStorage.setItem(recoveryKey, JSON.stringify([...history, value].slice(-20)));
+        });
+        await sync();
+      } catch (error) { element('cloudMessage').textContent = '変更を保存できませんでした。ページを閉じずに再試行してください。'; }
+    };
+    window.addEventListener('online', () => schedule(0));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(0); });
+    return {
+      start,
+      changed() { if (session && !stopped) { setStatus('pending'); schedule(); } },
+      refresh() { schedule(0); },
+      stop() { stopped = true; clearTimeout(retryTimer); clearInterval(pullTimer); engine?.bind(null); setStatus('同期を停止'); },
+      get base() { return engine?.meta.base || {}; },
+    };
+  }
+  return { create, configured, metaKey, authFlowForUrl };
+})();
+
+if (typeof module !== 'undefined') module.exports = TrainingCloud;

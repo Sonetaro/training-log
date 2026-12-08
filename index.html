@@ -9,11 +9,14 @@
   <link rel="stylesheet" href="styles.css">
   <script src="config.js" defer></script>
   <script src="model.js" defer></script>
+  <script src="cloud-config.js" defer></script>
+  <script src="sync.js" defer></script>
+  <script src="cloud.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <main>
-    <header class="app-header"><h1>トレーニング記録</h1><span class="muted">A / B</span></header>
+    <header class="app-header"><h1>トレーニング記録</h1><button id="cloudAction" class="text-button sync-status" hidden>ログインして同期</button></header>
     <nav class="tabs" aria-label="メインメニュー">
       <button data-tab="record" class="active" aria-current="page">記録</button>
       <button data-tab="history">履歴</button>
@@ -49,6 +52,23 @@
       </form>
     </section>
   </main>
+  <dialog id="cloudDialog" aria-labelledby="cloudTitle">
+    <div class="row between"><h2 id="cloudTitle">記録の同期</h2><button id="closeCloud" aria-label="同期画面を閉じる">閉じる</button></div>
+    <form id="cloudLoginForm">
+      <p class="muted">ログインすると、この端末の記録とメニューを自分のクラウドへ同期します。</p>
+      <label for="cloudEmail">メールアドレス</label><input id="cloudEmail" type="email" autocomplete="email" required>
+      <button id="sendLogin" class="primary" type="submit">ログイン用のメールを送る</button>
+    </form>
+    <div id="cloudSignedIn" hidden><p id="cloudEmailDisplay" class="muted"></p><button id="cloudSignOut" class="text-button">ログアウト</button></div>
+    <p id="cloudMessage" class="muted" role="status"></p>
+    <section id="cloudConflict" hidden>
+      <h3>同じ記録が別の端末でも変更されています</h3>
+      <p class="muted">内容を確認し、使う方を選んでください。選択前の内容はこの端末に控えを残します。</p>
+      <h4>この端末</h4><pre id="localConflict"></pre>
+      <h4>クラウド</h4><pre id="remoteConflict"></pre>
+      <div class="row wrap"><button id="useLocal">この端末の内容を使う</button><button id="useRemote">クラウドの内容を使う</button></div>
+    </section>
+  </dialog>
   <dialog id="picker" aria-labelledby="pickerTitle">
     <div class="row between"><h2 id="pickerTitle">種目を追加</h2><button id="closePicker" aria-label="種目選択を閉じる">閉じる</button></div>
     <p class="muted">A/Bのメニューと、選択日より前の記録回数をもとに表示します。</p>

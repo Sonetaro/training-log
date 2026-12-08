@@ -1,0 +1,12 @@
+{
+  "name": "training-log",
+  "private": true,
+  "version": "0.2.0",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "test:sync": "node --test tests/sync.test.cjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.2"
+  }
+}

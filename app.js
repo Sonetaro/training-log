@@ -5,6 +5,8 @@ const element = id => document.getElementById(id);
 const storageKey = 'ab-training-data-v2';
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 let storageBlocked = false;
+let cloud;
+let menuDirty = false;
 let data;
 try {
   const saved = localStorage.getItem(storageKey);
@@ -40,10 +42,13 @@ function persist(syncHistory = true) {
   try {
     localStorage.setItem(storageKey, JSON.stringify(data));
     const incomplete = state.exercises.some(exercise => exercise.sets.some(set => model.entered(set) && !model.validSet(exercise, set)));
-    element('saveStatus').textContent = incomplete ? '入力途中 · 下書き保存済み' : '保存済み';
+    element('saveStatus').textContent = incomplete ? '入力途中 · 端末に保存済み' : '端末に保存済み';
     element('warning').hidden = true;
+    cloud?.changed();
     return true;
   } catch (error) {
+    storageBlocked = true;
+    cloud?.stop();
     element('saveStatus').textContent = '保存できませんでした';
     element('warning').hidden = false;
     element('warning').textContent = '端末への保存に失敗しました。ページを閉じずに、ブラウザーの保存容量・設定を確認してください。';
@@ -173,6 +178,7 @@ element('menuSettings').addEventListener('input', event => {
     if (field.menuField === 'count') exercise[1] = input.value === '' ? '' : Number(input.value);
     if (field.menuField === 'bodyweight') exercise[2] = input.checked;
   }
+  menuDirty = true;
   element('menuStatus').textContent = '変更はまだ保存されていません';
 });
 
@@ -195,6 +201,7 @@ element('menuForm').onsubmit = event => {
   current.drafts[state.id] = model.clone(state);
   current.currentId = state.id;
   const updated = model.applyMenus(current, menus);
+  updated.menusEdited = true;
   try {
     localStorage.setItem(storageKey, JSON.stringify(updated));
   } catch (error) {
@@ -202,6 +209,8 @@ element('menuForm').onsubmit = event => {
     return;
   }
   data = updated;
+  menuDirty = false;
+  cloud?.changed();
   state = model.clone(data.drafts[state.id]);
   menuDraft = model.clone(data.menus);
   openedExercise = state.exercises[0]?.name;
@@ -212,6 +221,7 @@ element('menuForm').onsubmit = event => {
 element('resetMenus').onclick = () => {
   if (!confirm('メニューの編集内容を初期設定に戻しますか？入力済みの記録はそのまま残ります。')) return;
   menuDraft = model.clone(TrainingConfig.menus);
+  menuDirty = true;
   renderMenus();
   element('menuStatus').textContent = '初期メニューに戻しました。保存すると反映されます。';
 };
@@ -225,6 +235,7 @@ document.addEventListener('click', event => {
     const menu = menuDraft[action.menuAdd];
     if (menu.exercises.length >= 30) return;
     menu.exercises.push(['', 3, false]);
+    menuDirty = true;
     renderMenus();
     element('menuStatus').textContent = '変更はまだ保存されていません';
     element('menuSettings').querySelector('[data-menu-mode="' + action.menuAdd + '"][data-menu-index="' + (menu.exercises.length - 1) + '"][data-menu-field="name"]').focus();
@@ -236,6 +247,7 @@ document.addEventListener('click', event => {
       return;
     }
     menuDraft[mode].exercises.splice(Number(index), 1);
+    menuDirty = true;
     renderMenus();
     element('menuStatus').textContent = '変更はまだ保存されていません';
   }
@@ -321,13 +333,61 @@ element('customExerciseForm').onsubmit = event => { event.preventDefault(); addE
 element('addExercise').onclick = openPicker;
 element('closePicker').onclick = () => element('picker').close();
 window.addEventListener('storage', event => {
-  if (event.key === storageKey) {
+  if (event.key === storageKey || event.key === TrainingCloud.metaKey || event.key === null) {
     storageBlocked = true;
+    cloud?.stop();
     element('saveStatus').textContent = '保存を停止しています';
     element('warning').hidden = false;
     element('warning').textContent = '別のタブでデータが変更されました。上書きを防ぐため保存を停止しています。未保存の入力を控えてから再読み込みしてください。';
   }
 });
+element('exercises').addEventListener('focusout', () => {
+  setTimeout(() => { if (!element('exercises').contains(document.activeElement)) cloud?.refresh(); }, 0);
+});
+
+function applyCloudItem(row) {
+  if (storageBlocked) throw Error('Local storage is blocked');
+  let updated = model.clone(data);
+  updated.drafts[state.id] = model.clone(state);
+  if (row.item_key === 'menus') {
+    if (row.deleted) throw Error('Menu settings cannot be deleted');
+    updated = model.applyMenus(updated, row.payload);
+    updated.menusEdited = true;
+  } else {
+    const id = row.item_key.slice(7);
+    if (row.deleted) {
+      updated.history = updated.history.filter(record => record.id !== id);
+      delete updated.drafts[id];
+    } else {
+      const previous = updated.drafts[id] || updated.history.find(record => record.id === id) || {};
+      const record = { ...previous, ...model.clone(row.payload), draftUpdated: row.updated_at };
+      updated.drafts[id] = record;
+      updated.history = model.syncRecord(updated.history, record, row.updated_at);
+    }
+  }
+  let nextState = updated.drafts[state.id];
+  if (!nextState) nextState = model.fresh(updated.history, state.date, state.mode, updated.menus);
+  if (!state.exercises.some(exercise => exercise.sets.some(model.entered)) && !row.deleted && row.item_key.startsWith('record:') && row.payload.date === state.date && row.payload.mode === state.mode) nextState = updated.drafts[row.payload.id];
+  updated.drafts[nextState.id] = model.clone(nextState);
+  updated.currentId = nextState.id;
+  localStorage.setItem(storageKey, JSON.stringify(updated));
+  data = updated;
+  state = model.clone(nextState);
+  if (!menuDirty) menuDraft = model.clone(data.menus);
+  renderRecord();
+  if (!element('history').hidden) renderHistory();
+  if (!element('settings').hidden && !menuDirty) renderMenus();
+}
+
 window.addEventListener('pagehide', () => persist(false));
 persist();
 renderRecord();
+cloud = TrainingCloud.create({
+  config: TrainingCloudConfig,
+  model,
+  read: base => TrainingSync.itemsFromData(data, base, model, TrainingConfig.menus),
+  apply: applyCloudItem,
+  canApply: () => !element('exercises').contains(document.activeElement),
+  blocked: () => storageBlocked,
+});
+if (!storageBlocked) void cloud.start();
