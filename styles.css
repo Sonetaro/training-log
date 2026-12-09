@@ -103,7 +103,8 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 @media (max-width: 480px) { .menu-heading, .menu-fields { grid-template-columns: minmax(0, 1fr) 64px 36px; gap: 5px; } }
 
 .sync-status { font-size: .75rem; font-weight: 400; text-align: right; max-width: 48%; }
-#cloudLoginForm button { margin-top: 16px; }
+#cloudLoginForm button, #cloudCodeForm button { margin-top: 16px; }
+#cloudCodeForm { margin-top: 20px; }
 #cloudMessage, #cloudEmailDisplay { overflow-wrap: anywhere; }
 #cloudConflict { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 20px; }
 #cloudConflict h4 { font-size: .875rem; margin: 16px 0 6px; }
