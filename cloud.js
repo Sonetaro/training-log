@@ -160,7 +160,13 @@ const TrainingCloud = (() => {
         const { error } = await client.auth.signInWithOtp({ email: element('cloudEmail').value.trim(), options: { shouldCreateUser: false, emailRedirectTo: config.redirectUrl } });
         if (error) throw error;
         element('cloudMessage').textContent = 'メールのリンクを、このアプリを使っているブラウザーで開いてください。';
-      } catch (error) { element('cloudMessage').textContent = '送信できませんでした。登録したメールアドレスと通信状態を確認し、少し待って再試行してください。'; }
+      } catch (error) {
+        element('cloudMessage').textContent = error?.code === 'signup_disabled'
+          ? '初回登録が完了していないか、招待されていないメールアドレスです。届いている招待メールの「Accept the invite」を開いてください。見当たらない場合は、迷惑メールも確認してください。'
+          : error?.status === 429
+            ? 'メールの送信回数の制限に達しました。しばらく待ってから、もう一度お試しください。'
+            : '送信できませんでした。通信状態を確認して再試行してください。繰り返し失敗する場合は、この画面をチャットで知らせてください。';
+      }
       finally { button.disabled = false; }
     };
     element('cloudSignOut').onclick = async () => {
