@@ -3,7 +3,7 @@
 const TrainingCloud = (() => {
   const metaKey = 'ab-training-cloud-v1';
   const recoveryKey = 'ab-training-cloud-recovery-v1';
-  // Dashboard invitations use an implicit callback; normal email logins use PKCE.
+  // Keep existing invitation/link callbacks working alongside code entry.
   const authFlowForUrl = url => {
     const hash = new URLSearchParams(new URL(url).hash.slice(1));
     return hash.get('type') === 'invite' && hash.has('access_token') && hash.has('refresh_token') ? 'implicit' : 'pkce';
@@ -37,6 +37,21 @@ const TrainingCloud = (() => {
 
   function create({ config, model, read, apply, canApply, blocked }) {
     let client, engine, session, retryTimer, pullTimer, initialized = false, stopped = false, lastError = '', starting;
+    let authBusy = false, sendAvailableAt = 0, codeTimer;
+    const updateAuthButtons = () => {
+      const seconds = Math.max(0, Math.ceil((sendAvailableAt - Date.now()) / 1000));
+      element('sendLogin').disabled = authBusy || seconds > 0;
+      element('sendLogin').textContent = seconds > 0 ? '再送まで ' + seconds + '秒' : 'コードを送る';
+      element('verifyLogin').disabled = authBusy;
+      element('cloudEmail').readOnly = authBusy;
+      if (!seconds) { clearInterval(codeTimer); codeTimer = null; }
+    };
+    const waitToResend = () => {
+      sendAvailableAt = Date.now() + 60000;
+      clearInterval(codeTimer);
+      codeTimer = setInterval(updateAuthButtons, 1000);
+      updateAuthButtons();
+    };
     const setStatus = (status, error) => {
       element('cloudAction').textContent = messages[status] || status;
       if (['syncing', 'synced', 'conflict'].includes(status)) lastError = '';
@@ -106,9 +121,10 @@ const TrainingCloud = (() => {
         engine.bind(next?.user.id || null);
         session = next;
         element('cloudLoginForm').hidden = !!next;
+        element('cloudCodeForm').hidden = !!next;
         element('cloudSignedIn').hidden = !next;
         element('cloudEmailDisplay').textContent = next?.user.email || '';
-        if (next) { lastError = ''; schedule(0); }
+        if (next) { element('cloudCode').value = ''; lastError = ''; schedule(0); }
         else { clearTimeout(retryTimer); setStatus('ログインして同期'); }
       } catch (error) {
         engine.bind(null);
@@ -116,6 +132,7 @@ const TrainingCloud = (() => {
         lastError = error.message;
         setStatus('接続先の確認');
         element('cloudLoginForm').hidden = true;
+        element('cloudCodeForm').hidden = true;
         element('cloudSignedIn').hidden = false;
         element('cloudEmailDisplay').textContent = next?.user.email || '';
       }
@@ -152,14 +169,18 @@ const TrainingCloud = (() => {
     element('closeCloud').onclick = () => element('cloudDialog').close();
     element('cloudLoginForm').onsubmit = async event => {
       event.preventDefault();
+      if (authBusy || Date.now() < sendAvailableAt) return;
       if (!client) { element('cloudMessage').textContent = '接続の準備が完了していません。'; return; }
-      const button = element('sendLogin');
-      button.disabled = true;
-      element('cloudMessage').textContent = 'ログイン用のメールを送っています…';
+      authBusy = true;
+      updateAuthButtons();
+      element('cloudMessage').textContent = '確認コードを送っています…';
       try {
         const { error } = await client.auth.signInWithOtp({ email: element('cloudEmail').value.trim(), options: { shouldCreateUser: false, emailRedirectTo: config.redirectUrl } });
         if (error) throw error;
-        element('cloudMessage').textContent = 'メールのリンクを、このアプリを使っているブラウザーで開いてください。';
+        element('cloudCode').value = '';
+        element('cloudMessage').textContent = 'コードを送りました。メールで数字を確認して、この画面に入力してください。';
+        waitToResend();
+        element('cloudCode').focus();
       } catch (error) {
         element('cloudMessage').textContent = error?.code === 'signup_disabled'
           ? '初回登録が完了していないか、招待されていないメールアドレスです。届いている招待メールの「Accept the invite」を開いてください。見当たらない場合は、迷惑メールも確認してください。'
@@ -167,7 +188,31 @@ const TrainingCloud = (() => {
             ? 'メールの送信回数の制限に達しました。しばらく待ってから、もう一度お試しください。'
             : '送信できませんでした。通信状態を確認して再試行してください。繰り返し失敗する場合は、この画面をチャットで知らせてください。';
       }
-      finally { button.disabled = false; }
+      finally { authBusy = false; updateAuthButtons(); }
+    };
+    element('cloudCodeForm').onsubmit = async event => {
+      event.preventDefault();
+      if (authBusy) return;
+      if (!client) { element('cloudMessage').textContent = '接続の準備が完了していません。'; return; }
+      if (!element('cloudEmail').reportValidity() || !element('cloudCode').reportValidity()) return;
+      const email = element('cloudEmail').value.trim();
+      const token = element('cloudCode').value.trim();
+      authBusy = true;
+      updateAuthButtons();
+      element('cloudMessage').textContent = 'コードを確認しています…';
+      try {
+        const { data, error } = await client.auth.verifyOtp({ email, token, type: 'email' });
+        if (error) throw error;
+        if (!data.session) throw Error('Missing session');
+        await useSession(data.session);
+        if (session?.user.id === data.session.user.id) element('cloudMessage').textContent = 'ログインしました。記録を同期します。';
+      } catch (error) {
+        element('cloudMessage').textContent = error?.code === 'otp_expired' || error?.status === 403
+          ? 'コードが違うか、有効期限が切れています。最新のメールの数字を確認してください。'
+          : error?.status === 429
+            ? '確認回数の制限に達しました。少し待ってからお試しください。'
+            : '確認できませんでした。通信状態を確認して、もう一度お試しください。';
+      } finally { authBusy = false; updateAuthButtons(); }
     };
     element('cloudSignOut').onclick = async () => {
       if (!client) return;
@@ -195,7 +240,7 @@ const TrainingCloud = (() => {
       start,
       changed() { if (session && !stopped) { setStatus('pending'); schedule(); } },
       refresh() { schedule(0); },
-      stop() { stopped = true; clearTimeout(retryTimer); clearInterval(pullTimer); engine?.bind(null); setStatus('同期を停止'); },
+      stop() { stopped = true; clearTimeout(retryTimer); clearInterval(pullTimer); clearInterval(codeTimer); engine?.bind(null); setStatus('同期を停止'); },
       get base() { return engine?.meta.base || {}; },
     };
   }

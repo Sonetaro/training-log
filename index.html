@@ -56,9 +56,13 @@
     <div class="row between"><h2 id="cloudTitle">記録の同期</h2><button id="closeCloud" aria-label="同期画面を閉じる">閉じる</button></div>
     <form id="cloudLoginForm">
       <p class="muted">ログインすると、この端末の記録とメニューを自分のクラウドへ同期します。</p>
-      <p id="cloudLoginHelp" class="muted">初回は、届いている招待メールの「Accept the invite」から登録してください。以下は登録後のログイン用です。</p>
+      <p id="cloudLoginHelp" class="muted">メールに届く数字のコードを、この画面に入力してください。</p>
       <label for="cloudEmail">メールアドレス</label><input id="cloudEmail" type="email" autocomplete="email" aria-describedby="cloudLoginHelp" required>
-      <button id="sendLogin" class="primary" type="submit">ログイン用のメールを送る</button>
+      <button id="sendLogin" type="submit">コードを送る</button>
+    </form>
+    <form id="cloudCodeForm">
+      <label for="cloudCode">確認コード</label><input id="cloudCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required>
+      <button id="verifyLogin" class="primary" type="submit">ログイン</button>
     </form>
     <div id="cloudSignedIn" hidden><p id="cloudEmailDisplay" class="muted"></p><button id="cloudSignOut" class="text-button">ログアウト</button></div>
     <p id="cloudMessage" class="muted" role="status"></p>
