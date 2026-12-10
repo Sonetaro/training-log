@@ -11,6 +11,7 @@ const TrainingSync = (() => {
     id: record.id,
     date: record.date,
     mode: record.mode,
+    ...(record.cycleStep === undefined ? {} : { cycleStep: record.cycleStep }),
     exercises: record.exercises.map(exercise => ({
       name: exercise.name,
       bodyweight: model.isBodyweight(exercise),

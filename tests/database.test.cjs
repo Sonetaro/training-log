@@ -13,9 +13,18 @@ test('database isolates accounts and requires revision checks for all writes', a
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create schema auth; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid$$; grant usage on schema public, auth to authenticated, anon, service_role;");
     await db.query('insert into auth.users(id) values ($1), ($2)', [alice, bob]);
     await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261208092114_training_sync.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210070717_training_program_cycle.sql'), 'utf8'));
     const record = { id: 'test-record', date: '2026-12-08', mode: 'A', exercises: [{ name: '懸垂', bodyweight: true, sets: [{ w: '', r: '8', recordedAt: '2026-12-08T08:00:00Z' }] }] };
     const save = async (key, payload, revision) => (await db.query('select public.save_training_item($1,$2::jsonb,$3) as result', [key, JSON.stringify(payload), revision])).rows[0].result;
     const asUser = async id => { await db.exec('reset role;'); await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]); await db.exec('set role authenticated;'); };
+    await asUser(alice);
+    const legs = {id:'legs',date:'2026-12-10',mode:'C',cycleStep:2,exercises:[{name:'スクワット',bodyweight:false,sets:[{w:'60',r:'5'}]}]};
+    assert.equal((await save('record:legs', legs, 0)).ok, true);
+    await assert.rejects(save('record:bad-step', {...legs,id:'bad-step',cycleStep:3}, 0), /Invalid training data/);
+    await assert.rejects(save('record:bad-step', {...legs,id:'bad-step',cycleStep:'2'}, 0), /Invalid training data/);
+    await assert.rejects(save('menus', {...config.menus,C:null}, 0), /Invalid training data/);
+    await db.exec('reset role;');
+    await db.query('delete from public.training_items where item_key=$1', ['record:legs']);
     await asUser(alice);
     assert.equal((await save('record:test-record', record, 0)).ok, true);
     assert.equal((await save('menus', config.menus, 0)).ok, true);

@@ -29,11 +29,15 @@ label { display: block; font-size: .875rem; margin: 12px 0 6px; }
 .tabs { display: flex; border-bottom: 1px solid var(--line); gap: 22px; margin-bottom: 26px; }
 .tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; padding: 12px 4px; color: var(--muted); }
 .tabs button.active { color: var(--ink); border-bottom: 2px solid var(--accent); font-weight: 700; }
-.datebar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
-.datebar > button { padding: 6px 12px; flex-shrink: 0; }
-.date-label { flex: 1; margin: 0; min-width: 0; }
-.date-label > span { display: block; font-size: .8125rem; color: var(--muted); margin-bottom: 4px; }
-.date-label input { font-weight: 600; }
+.datebar { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px auto; grid-template-rows: auto 46px; gap: 4px 8px; align-items: center; margin-bottom: 10px; }
+.datebar > button { grid-row: 2; height: 46px; min-width: 0; padding: 0; }
+#prevDate { grid-column: 1; }
+#nextDate { grid-column: 3; }
+#today { grid-column: 4; padding-inline: 8px; white-space: nowrap; }
+.date-label { display: contents; }
+.date-label > span { grid-row: 1; grid-column: 2; font-size: .8125rem; color: var(--muted); }
+.date-label input { grid-row: 2; grid-column: 2; height: 46px; width: 100%; max-width: 100%; min-width: 0; font-weight: 600; appearance: none; }
+.date-label input::-webkit-date-and-time-value { text-align: center; min-width: 0; }
 .segmented { display: flex; gap: 6px; }
 .section-title { display: flex; align-items: center; justify-content: space-between; margin: 20px 0 12px; gap: 8px; }
 .exercise { border-top: 1px solid var(--line); }
@@ -74,7 +78,10 @@ dialog::backdrop { background: #16251b66; }
   .date-label input { padding: 8px 4px; }
   .history-item .between { align-items: flex-start; flex-wrap: wrap; }
 }
-.record-toolbar { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; gap: 12px; }
+.record-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 18px; gap: 8px; }
+.record-toolbar > .muted { margin-left: auto; white-space: nowrap; }
+.record-toolbar .segmented { flex-wrap: wrap; }
+.record-toolbar .segmented button { padding-inline: 10px; }
 .record-toolbar button { min-width: 48px; }
 .record-hint { font-size: .8125rem; color: var(--muted); margin: 12px 0 20px; }
 .set-time { display: block; text-align: right; padding-right: 52px; color: #727973; font-size: .75rem; font-weight: 400; font-variant-numeric: tabular-nums; line-height: 1.4; }

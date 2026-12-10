@@ -23,6 +23,7 @@ try {
   element('warning').textContent = '保存データを読み込めませんでした。元のデータを保護するため上書きを停止しています。このページを開いたまま、チャットで状況を伝えてください。';
 }
 data.menus ??= model.clone(TrainingConfig.menus);
+data = model.upgradeMenus(data);
 let menuDraft = model.clone(data.menus);
 let state = data.drafts[data.currentId] || model.fresh(data.history, undefined, undefined, data.menus);
 let openedExercise = state.exercises[0]?.name;
@@ -103,6 +104,7 @@ function renderRecord() {
     button.classList.toggle('active', button.dataset.mode === state.mode);
     button.setAttribute('aria-pressed', button.dataset.mode === state.mode);
     button.title = data.menus[button.dataset.mode].label;
+    button.textContent = data.menus[button.dataset.mode].label;
   });
   renderExercises();
   updateSummary();
@@ -134,7 +136,7 @@ function changeDate(date) {
 }
 
 function renderHistory() {
-  element('historyList').innerHTML = model.sortHistory(data.history).map(record => '<article class="history-item"><div class="row between"><strong>' + escapeHTML(record.date) + '　' + escapeHTML(record.mode) + '</strong><span class="muted">' + model.countSets(record) + ' セット</span></div>' + record.exercises.map(exercise => '<div class="history-exercise"><b>' + escapeHTML(exercise.name) + '</b>' + exercise.sets.filter(set => model.validSet(exercise, set)).map(set => '<div class="history-set"><span>' + escapeHTML(setText(exercise, set)) + '</span><span class="history-time">' + timeMarkup(set) + '</span></div>').join('') + '</div>').join('') + '<div class="row"><button data-edit="' + escapeHTML(record.id) + '">編集</button><button class="text-button danger" data-delete="' + escapeHTML(record.id) + '">削除</button></div></article>').join('') || '<p class="muted">まだ記録がありません。</p>';
+  element('historyList').innerHTML = model.sortHistory(data.history).map(record => '<article class="history-item"><div class="row between"><strong>' + escapeHTML(record.date) + '　' + escapeHTML(model.recordLabel(record, data.menus)) + '</strong><span class="muted">' + model.countSets(record) + ' セット</span></div>' + record.exercises.map(exercise => '<div class="history-exercise"><b>' + escapeHTML(exercise.name) + '</b>' + exercise.sets.filter(set => model.validSet(exercise, set)).map(set => '<div class="history-set"><span>' + escapeHTML(setText(exercise, set)) + '</span><span class="history-time">' + timeMarkup(set) + '</span></div>').join('') + '</div>').join('') + '<div class="row"><button data-edit="' + escapeHTML(record.id) + '">編集</button><button class="text-button danger" data-delete="' + escapeHTML(record.id) + '">削除</button></div></article>').join('') || '<p class="muted">まだ記録がありません。</p>';
 }
 
 function openPicker() {
@@ -156,7 +158,7 @@ function addExercise(name, bodyweight) {
 
 function renderMenus() {
   element('menuSettings').innerHTML = Object.entries(menuDraft).map(([mode, menu]) =>
-    '<section class="menu-group"><h3>メニュー ' + mode + '</h3><label for="menu-label-' + mode + '">メニュー名</label><input id="menu-label-' + mode + '" data-menu-mode="' + mode + '" data-menu-field="label" value="' + escapeHTML(menu.label) + '" maxlength="80" required>' +
+    '<section class="menu-group"><h3>' + escapeHTML(menu.label) + '</h3><label for="menu-label-' + mode + '">メニュー名</label><input id="menu-label-' + mode + '" data-menu-mode="' + mode + '" data-menu-field="label" value="' + escapeHTML(menu.label) + '" maxlength="80" required>' +
     '<div class="menu-heading"><span>種目</span><span>セット数</span><span></span></div>' +
     menu.exercises.map(([name, count, bodyweight], index) =>
       '<div class="menu-exercise"><div class="menu-fields"><input aria-label="' + mode + ' ' + (index + 1) + ' 種目名" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="name" value="' + escapeHTML(name) + '" maxlength="80" required><input type="number" inputmode="numeric" aria-label="' + mode + ' ' + (index + 1) + ' セット数" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="count" value="' + escapeHTML(count) + '" min="1" max="30" step="1" required><button type="button" class="remove" data-menu-remove="' + mode + ',' + index + '" aria-label="' + mode + ' ' + (index + 1) + ' 種目を削除">×</button></div><label class="checkbox"><input type="checkbox" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="bodyweight"' + ((bodyweight ?? model.isBodyweight({ name })) ? ' checked' : '') + '>自重</label></div>'
