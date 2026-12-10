@@ -91,7 +91,18 @@ const TrainingModel = (() => {
   };
 
   const upgradeMenus = data => {
-    if (data.menus?.C) return data;
+    if (data.menus?.C) {
+      // Upgrade untouched defaults only; cloud and customized menus keep their own revisions.
+      const previousDefaults = {
+        A: { label: 'A胸メイン', exercises: [['ベンチプレス', 4], ['ダンベルプレス', 3], ['ディップス', 3, true], ['ブルガリアンスクワット（軽め）', 2]] },
+        B: { label: 'B', exercises: [['チンニング', 4, true], ['デッドリフト', 3], ['ダンベルアームカール', 2]] },
+        C: { label: 'A脚メイン', exercises: [['スクワット', 3], ['サイドレイズ', 3], ['ベンチプレス（軽め）', 2]] },
+      };
+      const unchanged = !data.menusEdited && ['A', 'B', 'C'].every(mode =>
+        data.menus[mode].label === previousDefaults[mode].label &&
+        JSON.stringify(data.menus[mode].exercises) === JSON.stringify(previousDefaults[mode].exercises));
+      return unchanged ? applyMenus(data, configuration.menus) : data;
+    }
     const menus = data.menusEdited ? { ...clone(data.menus), C: clone(configuration.menus.C) } : configuration.menus;
     return applyMenus(data, menus);
   };

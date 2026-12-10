@@ -51,6 +51,29 @@ test('menu upgrade preserves entered records and refreshes only blank drafts', (
   assert.equal(model.validMenus({...config.menus,C:null}),false);
 });
 
+test('moving default exercises preserves entered drafts, history and customized menus', () => {
+  const data = model.empty();
+  data.menus = model.clone(config.menus);
+  data.menus.A.exercises.splice(1, 0, ['ダンベルプレス', 3]);
+  data.menus.C.exercises[2] = ['ベンチプレス（軽め）', 2];
+  const blank = model.fresh([], '2026-12-12', 'C', data.menus);
+  const entered = model.fresh([], '2026-12-11', 'A', data.menus);
+  model.updateSet(entered, 1, 0, 'w', '20');
+  model.updateSet(entered, 1, 0, 'r', '8');
+  data.drafts = {blank, entered};
+  data.history = model.syncRecord([], entered);
+  const upgraded = model.upgradeMenus(data);
+  assert.deepEqual(upgraded.menus, config.menus);
+  assert.equal(upgraded.drafts.blank.exercises[2].name, 'ダンベルプレス');
+  assert.equal(upgraded.drafts.blank.exercises[2].sets.length, 3);
+  assert.deepEqual(upgraded.drafts.entered, entered);
+  assert.deepEqual(upgraded.history, data.history);
+  assert.deepEqual(model.upgradeMenus(upgraded), upgraded);
+  assert.deepEqual(model.upgradeMenus({...data, menusEdited:true}).menus, data.menus);
+  data.menus.A.exercises[0][1] = 5;
+  assert.deepEqual(model.upgradeMenus(data), data);
+});
+
 test('old chin-up and dip names remain available as previous sets, light bench stays separate', () => {
   const prior = {id:'old',date:'2026-10-24',mode:'B',exercises:[{name:'チンニング（懸垂）',bodyweight:true,sets:[{w:'',r:'10'}]},{name:'ベンチプレス',bodyweight:false,sets:[{w:'60',r:'5'}]}]};
   const current = model.fresh([], '2026-12-10');

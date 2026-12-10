@@ -1,12 +1,12 @@
 'use strict';
 
 const TrainingConfig = {
-  revision: '2026-12-10-chest-legs',
+  revision: '2026-12-11-dumbbell-legs',
   cycle: ['A', 'B', 'C', 'B'],
   menus: {
     A: {
       label: 'A胸メイン',
-      exercises: [['ベンチプレス', 4], ['ダンベルプレス', 3], ['ディップス', 3, true], ['ブルガリアンスクワット（軽め）', 2]],
+      exercises: [['ベンチプレス', 4], ['ディップス', 3, true], ['ブルガリアンスクワット（軽め）', 2]],
     },
     B: {
       label: 'B',
@@ -14,7 +14,7 @@ const TrainingConfig = {
     },
     C: {
       label: 'A脚メイン',
-      exercises: [['スクワット', 3], ['サイドレイズ', 3], ['ベンチプレス（軽め）', 2]],
+      exercises: [['スクワット', 3], ['サイドレイズ', 3], ['ダンベルプレス', 3]],
     },
   },
   bodyweightExercises: ['チンニング', '懸垂', 'チンニング（懸垂）', 'ディップス', 'ディップ', 'レッグレイズ', '腕立て伏せ', 'クランチ'],
