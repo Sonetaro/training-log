@@ -428,8 +428,32 @@ element('exercises').addEventListener('toggle', event => {
   else if (openedExercise === name) openedExercise = null;
 }, true);
 element('date').onchange = event => changeDate(event.target.value);
-element('prevDate').onclick = () => changeDate(model.shiftDate(state.date, -1));
-element('nextDate').onclick = () => changeDate(model.shiftDate(state.date, 1));
+function bindDateArrow(button, offset) {
+  button.addEventListener('click', () => changeDate(model.shiftDate(state.date, offset)));
+  let start = null;
+  // Cancel iOS's default tap gesture before it can become a double-tap zoom.
+  button.addEventListener('touchstart', event => {
+    start = null;
+    if (event.touches.length !== 1 || !event.cancelable) return;
+    event.preventDefault();
+    start = event.changedTouches[0];
+  }, { passive: false });
+  button.addEventListener('touchmove', event => {
+    const touch = event.touches[0];
+    if (start && (event.touches.length !== 1 || Math.hypot(touch.clientX - start.clientX, touch.clientY - start.clientY) > 12)) start = null;
+  }, { passive: true });
+  button.addEventListener('touchcancel', () => { start = null; });
+  button.addEventListener('touchend', event => {
+    const touch = event.changedTouches[0];
+    const isTap = start && start.identifier === touch.identifier && !event.touches.length;
+    start = null;
+    if (!isTap) return;
+    event.preventDefault();
+    if (document.elementFromPoint(touch.clientX, touch.clientY) === button) button.click();
+  }, { passive: false });
+}
+bindDateArrow(element('prevDate'), -1);
+bindDateArrow(element('nextDate'), 1);
 element('today').onclick = () => changeDate(model.dateKey());
 element('customExerciseForm').onsubmit = event => { event.preventDefault(); addExercise(element('exerciseName').value, element('customBodyweight').checked); };
 element('addExercise').onclick = openPicker;

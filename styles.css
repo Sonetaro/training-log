@@ -29,7 +29,7 @@ label { display: block; font-size: .875rem; margin: 12px 0 6px; }
 .tabs { display: flex; border-bottom: 1px solid var(--line); gap: 22px; margin-bottom: 26px; }
 .tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; padding: 12px 4px; color: var(--muted); }
 .tabs button.active { color: var(--ink); border-bottom: 2px solid var(--accent); font-weight: 700; }
-.datebar { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px auto; grid-template-rows: 46px; gap: 4px 8px; align-items: center; margin-bottom: 10px; }
+.datebar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px auto; grid-template-rows: 46px; gap: 4px 8px; align-items: center; margin-bottom: 10px; }
 .datebar > button { grid-row: 1; height: 46px; min-width: 0; padding: 0; }
 #prevDate { grid-column: 1; }
 #nextDate { grid-column: 3; }
@@ -121,7 +121,8 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 .repeat-weight { color: var(--accent); }
 .record-toolbar { margin-bottom: 16px; }
 .month-nav { margin: 18px 0 8px; }
-#prevDate, #nextDate, .month-nav button { touch-action: manipulation; }
+#prevDate, #nextDate { touch-action: none; -webkit-user-select: none; user-select: none; }
+.month-nav button { touch-action: manipulation; }
 .month-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: center; text-align: center; font-variant-numeric: tabular-nums; }
 .month-days span { padding: 8px 0; font-size: .875rem; color: var(--muted); }
 .month-days button { position: relative; padding: 4px; border-color: transparent; color: var(--accent); }
