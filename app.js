@@ -25,7 +25,7 @@ try {
 data.menus ??= model.clone(TrainingConfig.menus);
 data = model.upgradeMenus(data);
 let menuDraft = model.clone(data.menus);
-let state = data.drafts[data.currentId] || model.fresh(data.history, undefined, undefined, data.menus);
+let state = recordForDate(model.dateKey());
 let openedExercise = state.exercises[0]?.name;
 for (const timer of Object.values(data.timers)) timer.startedAt = null;
 
@@ -122,13 +122,19 @@ function setTab(tab) {
   window.scrollTo(0, 0);
 }
 
+function recordForDate(date) {
+  const drafts = Object.values(data.drafts).filter(record => record.date === date)
+    .sort((left, right) => String(right.draftUpdated || '').localeCompare(String(left.draftUpdated || '')));
+  const entered = drafts.find(record => record.exercises.some(exercise => exercise.sets.some(model.entered)));
+  const existing = entered || model.sortHistory(data.history).find(record => record.date === date) || drafts[0];
+  return existing ? model.clone(existing) : model.fresh(data.history, date, undefined, data.menus);
+}
+
 function changeDate(date) {
   if (!model.validDate(date)) { element('date').value = state.date; return; }
   if (date === state.date) return;
   persist(false);
-  const drafts = Object.values(data.drafts).filter(record => record.date === date).sort((left, right) => String(left.draftUpdated || '').localeCompare(String(right.draftUpdated || '')));
-  const existing = drafts.at(-1) || model.sortHistory(data.history).find(record => record.date === date);
-  state = existing ? model.clone(existing) : model.fresh(data.history, date, undefined, data.menus);
+  state = recordForDate(date);
   openedExercise = state.exercises[0]?.name;
   persist(false);
   renderRecord();
@@ -382,7 +388,10 @@ function applyCloudItem(row) {
 }
 
 window.addEventListener('pagehide', () => persist(false));
-persist();
+window.addEventListener('pageshow', event => {
+  if (event.persisted) changeDate(model.dateKey());
+});
+persist(false);
 renderRecord();
 cloud = TrainingCloud.create({
   config: TrainingCloudConfig,
