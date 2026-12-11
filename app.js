@@ -121,8 +121,8 @@ function visibleSetCount(exercise) {
 function renderExercises() {
   element('exercises').innerHTML = state.exercises.map((exercise, i) => {
     const prior = model.previous(data.history, state, exercise.name);
-    const previous = prior ? '前回 ' + displayDate(prior.date) + prior.sets.map(set =>
-      '<span>' + escapeHTML(setText({ ...exercise, bodyweight: prior.bodyweight }, set)) + '</span>').join('') : '前回の記録なし';
+    const previous = prior ? '前回 ' + displayDate(prior.date) + '<br>' + prior.sets.map(set =>
+      '<span>' + escapeHTML(setText({ ...exercise, bodyweight: prior.bodyweight }, set)) + '</span>').join(' / ') : '前回の記録なし';
     const rows = Array.from({length: visibleSetCount(exercise)}, (_, j) => setRow(exercise, i, j)).join('');
     return `<details class="exercise" data-exercise="${i}" ${openedExercise === exercise.name ? 'open' : ''}>
       <summary><h3 class="exercise-title">${escapeHTML(model.displayName(exercise.name))}</h3><span class="exercise-summary" id="summary-${i}">${escapeHTML(exerciseSummary(exercise))}</span></summary>
