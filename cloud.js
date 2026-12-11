@@ -101,7 +101,18 @@ const TrainingCloud = (() => {
       if (!first) return;
       const [key, remote] = first;
       const local = read(engine.meta.base)[key];
-      const describe = payload => !payload ? '削除済み' : key === 'menus' ? Object.entries(payload).map(([mode, menu]) => mode + ' · ' + menu.label + '\n' + menu.exercises.map(([name, count]) => name + ' ' + count + 'セット').join('\n')).join('\n\n') : payload.date + ' · ' + payload.mode + '\n' + payload.exercises.map(exercise => exercise.name + '\n' + exercise.sets.filter(model.entered).map(set => (set.w === '' ? '自重 / 未入力' : set.w + ' kg') + ' × ' + (set.r || '未入力') + '回').join(' / ')).join('\n');
+      function describe(payload) {
+        if (!payload) return '削除済み';
+        if (key === 'menus') {
+          const order = model.rotationOf(payload).map(id => payload[id]?.label || id).join(' → ');
+          const menus = model.menuIds(payload).map(id => payload[id].label + '\n' +
+            payload[id].exercises.map(([name, count]) => name + ' ' + count + 'セット').join('\n'));
+          return [order, ...menus].join('\n\n');
+        }
+        return payload.date + ' · ' + model.recordLabel(payload) + '\n' + payload.exercises.map(exercise =>
+          exercise.name + '\n' + exercise.sets.filter(model.entered).map(set =>
+            (set.w === '' ? '自重 / 未入力' : set.w + ' kg') + ' × ' + set.r + '回').join(' / ')).join('\n');
+      }
       element('localConflict').textContent = describe(local);
       element('remoteConflict').textContent = describe(TrainingSync.valueOf(remote));
     }

@@ -55,43 +55,79 @@ const TrainingModel = (() => {
         frequency.set(name, (frequency.get(name) || 0) + 1);
       }
     }
-    const preferred = menus[record.mode].exercises.map(([name]) => name);
-    const names = [...new Set([...preferred, ...frequency.keys(), ...Object.values(menus).flatMap(menu => menu.exercises).map(([name]) => name), ...bodyweightNames.slice(0, 4)])];
+    const preferred = menus[record.mode]?.exercises.map(([name]) => name) || [];
+    const names = [...new Set([...preferred, ...frequency.keys(), ...menuIds(menus).flatMap(id => menus[id].exercises).map(([name]) => name), ...bodyweightNames.slice(0, 4)])];
     return names.filter(name => !record.exercises.some(exercise => exercise.name === name)).sort((left, right) => Number(preferred.includes(right)) - Number(preferred.includes(left)) || (frequency.get(right) || 0) - (frequency.get(left) || 0)).map(name => ({ name, frequency: frequency.get(name) || 0 }));
   };
-  const nextCycleStep = (history, date) => {
-    const last = sortHistory(history).find(record => record.date <= date && Number.isInteger(record.cycleStep) && configuration.cycle[record.cycleStep] === record.mode && countSets(record) > 0);
-    return last ? (last.cycleStep + 1) % configuration.cycle.length : 0;
+  const maxMenus = 12;
+  const maxSteps = 32;
+  const menuIds = menus => Object.keys(menus).filter(id => id !== 'rotation').sort();
+  const validId = id => typeof id === 'string' && /^(?:[ABC]|M[0-9a-f]{32})$/.test(id);
+  const rotationOf = menus => menus.rotation || configuration.cycle;
+  const validRotation = rotation => Array.isArray(rotation) && rotation.length >= 1 &&
+    rotation.length <= maxSteps && rotation.every(validId);
+  const sameRotation = (left, right) => left.length === right.length && left.every((id, i) => id === right[i]);
+  const nextCycleStep = (history, date, menus = configuration.menus) => {
+    const rotation = rotationOf(menus);
+    const last = sortHistory(history).find(record => record.date <= date &&
+      Number.isInteger(record.cycleStep) && countSets(record) > 0);
+    if (!last || !sameRotation(rotationOf(last), rotation)) return 0;
+    return (last.cycleStep + 1) % rotation.length;
   };
   const fresh = (history, date = dateKey(), mode, menus = configuration.menus) => {
-    const next = nextCycleStep(history, date);
-    const cycleStep = mode ? [0, 1, 2, 3].map(offset => (next + offset) % 4).find(step => configuration.cycle[step] === mode) : next;
-    mode ??= configuration.cycle[cycleStep];
-    return { id: uid(), date, mode, cycleStep, bw: '', intensity: '', mood: '', note: '', exercises: (menus[mode] || configuration.menus[mode]).exercises.map(([name, count, bodyweight]) => ({ name, bodyweight: bodyweight ?? bodyweightNames.includes(name), sets: Array.from({ length: count }, blankSet) })) };
+    const rotation = rotationOf(menus);
+    const next = nextCycleStep(history, date, menus);
+    mode = menus[mode] ? mode : rotation[next];
+    const steps = rotation.map((_, offset) => (next + offset) % rotation.length);
+    const cycleStep = steps.find(step => rotation[step] === mode);
+    const menu = menus[mode] || configuration.menus[mode];
+    return {
+      id: uid(), date, mode, menuLabel: menu.label,
+      ...(cycleStep === undefined ? {} : {cycleStep}),
+      ...(menus.rotation ? {rotation: [...rotation]} : {}),
+      bw: '', intensity: '', mood: '', note: '',
+      exercises: menu.exercises.map(([name, count, bodyweight]) => ({
+        name, bodyweight: bodyweight ?? bodyweightNames.includes(name),
+        sets: Array.from({ length: count }, blankSet),
+      })),
+    };
   };
 
-  const validMenus = menus => !!menus && ['A', 'B', ...(menus.C !== undefined ? ['C'] : [])].every(mode => {
-    const menu = menus[mode];
-    return menu && typeof menu.label === 'string' && menu.label.trim().length > 0 && menu.label.length <= 80 &&
-      Array.isArray(menu.exercises) && menu.exercises.length > 0 && menu.exercises.length <= 30 &&
-      menu.exercises.every(item => Array.isArray(item) && typeof item[0] === 'string' && item[0].trim().length > 0 && item[0].length <= 80 &&
-        Number.isInteger(item[1]) && item[1] >= 1 && item[1] <= 30 && (item[2] === undefined || typeof item[2] === 'boolean')) &&
-      new Set(menu.exercises.map(([name]) => name.trim())).size === menu.exercises.length;
-  });
+  const validMenus = menus => {
+    if (!menus || typeof menus !== 'object' || Array.isArray(menus)) return false;
+    const ids = menuIds(menus);
+    if (!ids.length || ids.length > maxMenus || !ids.every(validId)) return false;
+    if (menus.rotation !== undefined) {
+      if (!validRotation(menus.rotation) || !menus.rotation.every(id => ids.includes(id))) return false;
+    } else if (!menus.A || !menus.B || ids.some(id => !configuration.menus[id])) return false;
+    return ids.every(mode => {
+      const menu = menus[mode];
+      return menu && typeof menu.label === 'string' && menu.label.trim().length > 0 && menu.label.length <= 80 &&
+        Array.isArray(menu.exercises) && menu.exercises.length > 0 && menu.exercises.length <= 30 &&
+        menu.exercises.every(item => Array.isArray(item) && typeof item[0] === 'string' && item[0].trim().length > 0 && item[0].length <= 80 &&
+          Number.isInteger(item[1]) && item[1] >= 1 && item[1] <= 30 && (item[2] === undefined || typeof item[2] === 'boolean')) &&
+        new Set(menu.exercises.map(([name]) => name.trim())).size === menu.exercises.length;
+    });
+  };
   const applyMenus = (data, menus) => {
     if (!validMenus(menus)) throw Error('Invalid menus');
     const next = clone(data);
-    next.menus = { ...clone(menus), C: clone(menus.C || configuration.menus.C) };
+    next.menus = clone(menus);
+    if (!menus.rotation && !menus.C) next.menus.C = clone(configuration.menus.C);
     for (const draft of Object.values(next.drafts)) {
       if (draft.exercises.some(exercise => exercise.sets.some(entered)) || next.history.some(record => record.id === draft.id)) continue;
-      const replacement = fresh(next.history, draft.date, draft.mode, next.menus);
-      draft.exercises = replacement.exercises;
-      draft.cycleStep ??= replacement.cycleStep;
+      const keepMode = sameRotation(rotationOf(data.menus || configuration.menus), rotationOf(next.menus));
+      const replacement = fresh(next.history, draft.date, keepMode ? draft.mode : undefined, next.menus);
+      if (!keepMode || !next.menus[draft.mode]) delete draft.manualMode;
+      delete draft.rotation;
+      delete draft.cycleStep;
+      Object.assign(draft, replacement, {id: draft.id});
     }
     return next;
   };
 
   const upgradeMenus = data => {
+    if (data.menus?.rotation) return data;
     if (data.menus?.C) {
       // Upgrade untouched defaults only; cloud and customized menus keep their own revisions.
       const previousDefaults = {
@@ -116,7 +152,11 @@ const TrainingModel = (() => {
     const menus = data.menusEdited ? { ...clone(data.menus), C: clone(configuration.menus.C) } : configuration.menus;
     return applyMenus(data, menus);
   };
-  const recordLabel = (record, menus = configuration.menus) => record.cycleStep === undefined && record.mode !== 'C' ? record.mode : (menus[record.mode] || configuration.menus[record.mode]).label;
+  const recordLabel = (record, menus = configuration.menus) => {
+    if (record.menuLabel) return record.menuLabel;
+    if (record.cycleStep === undefined && record.mode !== 'C') return record.mode;
+    return (configuration.menus[record.mode] || menus[record.mode])?.label || record.mode;
+  };
 
   const updateSet = (record, exerciseIndex, setIndex, field, value, now = new Date().toISOString()) => {
     if (!['w', 'r'].includes(field) || !Number.isInteger(setIndex) || setIndex < 0) return;
@@ -154,7 +194,17 @@ const TrainingModel = (() => {
       bmr: hasWeight && hasHeight && numeric(profile?.age) && age >= 18 && ['male', 'female'].includes(profile.sex) ? Math.round(10 * weight + 6.25 * height - 5 * age + (profile.sex === 'male' ? 5 : -161)) : null,
     };
   };
-  const isRecord = record => !!record && typeof record.id === 'string' && validDate(record.date) && ['A', 'B', 'C'].includes(record.mode) && (record.cycleStep === undefined || Number.isInteger(record.cycleStep) && configuration.cycle[record.cycleStep] === record.mode) && Array.isArray(record.exercises) && record.exercises.every(exercise => exercise && typeof exercise.name === 'string' && typeof (exercise.bodyweight ?? false) === 'boolean' && Array.isArray(exercise.sets) && exercise.sets.every(set => set && (set.w === '' || numeric(set.w)) && (set.r === '' || numeric(set.r))));
+  const validPosition = record => {
+    if (!validId(record.mode)) return false;
+    if (record.menuLabel !== undefined && (typeof record.menuLabel !== 'string' || !record.menuLabel.trim() || record.menuLabel.length > 80)) return false;
+    if (record.rotation !== undefined) {
+      if (!validRotation(record.rotation)) return false;
+    } else if (!configuration.menus[record.mode]) return false;
+    return record.cycleStep === undefined ||
+      Number.isInteger(record.cycleStep) && rotationOf(record)[record.cycleStep] === record.mode;
+  };
+  const isRecord = record => !!record && typeof record.id === 'string' && validDate(record.date) && validPosition(record) &&
+    Array.isArray(record.exercises) && record.exercises.every(exercise => exercise && typeof exercise.name === 'string' && typeof (exercise.bodyweight ?? false) === 'boolean' && Array.isArray(exercise.sets) && exercise.sets.every(set => set && (set.w === '' || numeric(set.w)) && (set.r === '' || numeric(set.r))));
   const empty = () => ({ version: 2, history: [], drafts: {}, currentId: null, bodyLogs: {}, profile: { height: '', age: '', sex: '' }, timers: {} });
   const migrate = (history, draft) => {
     const data = empty();
@@ -177,7 +227,7 @@ const TrainingModel = (() => {
     }
     return Object.values(data.timers).every(timer => Number.isFinite(timer.elapsedMs) && timer.elapsedMs >= 0 && (timer.startedAt === null || Number.isFinite(timer.startedAt) && timer.startedAt >= 0));
   };
-  return { displayName, templates, blankSet, uid, clone, dateKey, validDate, shiftDate, isBodyweight, entered, numeric, validSet, volume, countSets, syncRecord, sortHistory, previous, recommendations, fresh, nextCycleStep, validMenus, applyMenus, upgradeMenus, recordLabel, updateSet, elapsedMs, stopTimer, startTimer, formatTime, bodyMetrics, isRecord, empty, migrate, validateData };
+  return { menuIds, rotationOf, maxMenus, maxSteps, displayName, templates, blankSet, uid, clone, dateKey, validDate, shiftDate, isBodyweight, entered, numeric, validSet, volume, countSets, syncRecord, sortHistory, previous, recommendations, fresh, nextCycleStep, validMenus, applyMenus, upgradeMenus, recordLabel, updateSet, elapsedMs, stopTimer, startTimer, formatTime, bodyMetrics, isRecord, empty, migrate, validateData };
 })();
 
 if (typeof module !== 'undefined') module.exports = TrainingModel;

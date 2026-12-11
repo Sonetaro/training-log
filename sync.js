@@ -11,6 +11,8 @@ const TrainingSync = (() => {
     id: record.id,
     date: record.date,
     mode: record.mode,
+    ...(record.menuLabel ? { menuLabel: record.menuLabel } : {}),
+    ...(record.rotation ? { rotation: [...record.rotation] } : {}),
     ...(record.cycleStep === undefined ? {} : { cycleStep: record.cycleStep }),
     exercises: record.exercises.map(exercise => ({
       name: exercise.name,

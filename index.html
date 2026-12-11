@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261211-date-tap">
-  <script src="config.js?v=20261211-entry" defer></script>
-  <script src="model.js?v=20261211-entry" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261211-rotations">
+  <script src="config.js?v=20261211-rotations" defer></script>
+  <script src="model.js?v=20261211-rotations" defer></script>
   <script src="cloud-config.js" defer></script>
-  <script src="sync.js?v=20261211-entry" defer></script>
-  <script src="cloud.js" defer></script>
-  <script src="app.js?v=20261211-date-tap" defer></script>
+  <script src="sync.js?v=20261211-rotations" defer></script>
+  <script src="cloud.js?v=20261211-rotations" defer></script>
+  <script src="app.js?v=20261211-rotations" defer></script>
 </head>
 <body>
   <main>
@@ -32,7 +32,7 @@
       </div>
       <span id="saveStatus" class="muted" role="status"></span>
       <section id="trainingPanel">
-        <div class="record-toolbar"><div class="segmented" aria-label="今日のメニュー"><button data-mode="A">A胸メイン</button><button data-mode="B">B</button><button data-mode="C">A脚メイン</button></div><span class="muted"><span id="totalSets">0</span> セット · <span id="totalVolume">0</span> kg</span></div>
+        <div class="record-toolbar"><div class="segmented" id="dayMenus" aria-label="今日のメニュー"></div><span class="muted"><span id="totalSets">0</span> セット · <span id="totalVolume">0</span> kg</span></div>
         <div id="exercises"></div>
         <button id="addExercise" class="text-button add-exercise">＋ 種目を追加</button>
       </section>
@@ -50,9 +50,13 @@
     <section id="settings" hidden>
       <h2>トレーニングメニュー</h2>
       <p class="muted">新しい記録と未入力の下書きに反映します。入力済みの記録はそのまま残ります。</p>
-      <p class="muted">A胸メイン → B → A脚メイン → B の順で行います。新しい日のメニューは、記録済みの順番から選びます。</p>
       <form id="menuForm">
+        <h3>ローテーション</h3>
+        <p class="muted">同じメニューを何度でも選べます。順番を変えると次回は先頭から始まります。</p>
+        <div id="rotation"></div>
+        <button type="button" class="text-button" id="addStep">＋ 順番を追加</button>
         <div id="menuSettings"></div>
+        <button type="button" class="text-button" id="addMenu">＋ メニューを追加</button>
         <div class="row wrap"><button class="primary" type="submit">メニューを保存</button><button type="button" id="resetMenus" class="text-button">初期メニューに戻す</button></div>
         <p id="menuStatus" class="muted" role="status"></p>
       </form>
@@ -82,7 +86,7 @@
   </dialog>
   <dialog id="picker" aria-labelledby="pickerTitle">
     <div class="row between"><h2 id="pickerTitle">種目を追加</h2><button id="closePicker" aria-label="種目選択を閉じる">閉じる</button></div>
-    <p class="muted">A/Bのメニューと、選択日より前の記録回数をもとに表示します。</p>
+    <p class="muted">メニューと、選択日より前の記録回数をもとに表示します。</p>
     <div id="suggestions"></div>
     <form id="customExerciseForm"><label for="exerciseName">その他の種目</label><input id="exerciseName" maxlength="80" placeholder="種目名" required><label class="checkbox"><input id="customBodyweight" type="checkbox">自重種目（重量なしで記録）</label><button class="primary" type="submit">追加</button></form>
   </dialog>

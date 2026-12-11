@@ -129,3 +129,9 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 .month-days button::after { content: ''; position: absolute; bottom: 3px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .month-days button[aria-pressed="true"] { background: var(--soft); border-color: #95b8a1; }
 #saveStatus:empty { display: none; }
+
+.rotation-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 44px; align-items: center; gap: 8px; margin-bottom: 8px; }
+.rotation-row span, .rotation-row button { color: var(--muted); text-align: center; }
+.rotation-row button { border-color: transparent; }
+#addMenu { margin-bottom: 16px; }
+#dayMenus button { max-width: 100%; overflow-wrap: anywhere; }

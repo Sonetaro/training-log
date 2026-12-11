@@ -24,7 +24,7 @@ try {
 }
 data.menus ??= model.clone(TrainingConfig.menus);
 data = model.upgradeMenus(data);
-let menuDraft = model.clone(data.menus);
+let menuDraft = editableMenus(data.menus);
 let state = recordForDate(model.dateKey());
 let openedExercise = null;
 for (const timer of Object.values(data.timers)) timer.startedAt = null;
@@ -137,12 +137,16 @@ function renderExercises() {
 function renderRecord() {
   element('date').value = state.date;
   element('dateLabel').textContent = displayDate(state.date);
-  document.querySelectorAll('[data-mode]').forEach(button => {
-    button.classList.toggle('active', button.dataset.mode === state.mode);
-    button.setAttribute('aria-pressed', button.dataset.mode === state.mode);
-    button.title = data.menus[button.dataset.mode].label;
-    button.textContent = data.menus[button.dataset.mode].label;
-  });
+  const ids = model.menuIds(data.menus);
+  if (!ids.includes(state.mode)) ids.push(state.mode);
+  element('dayMenus').replaceChildren(...ids.map(id => {
+    const button = document.createElement('button');
+    button.dataset.mode = id;
+    button.textContent = data.menus[id]?.label || model.recordLabel(state, data.menus);
+    button.classList.toggle('active', id === state.mode);
+    button.setAttribute('aria-pressed', id === state.mode);
+    return button;
+  }));
   renderExercises();
   updateSummary();
 }
@@ -163,8 +167,11 @@ function recordForDate(date) {
   const drafts = Object.values(data.drafts).filter(record => record.date === date)
     .sort((left, right) => String(right.draftUpdated || '').localeCompare(String(left.draftUpdated || '')));
   const entered = drafts.find(record => record.exercises.some(exercise => exercise.sets.some(model.entered)));
-  const existing = entered || model.sortHistory(data.history).find(record => record.date === date) || drafts[0];
-  return existing ? model.clone(existing) : model.fresh(data.history, date, undefined, data.menus);
+  const existing = entered || model.sortHistory(data.history).find(record => record.date === date);
+  if (existing) return model.clone(existing);
+  const suggested = model.fresh(data.history, date, undefined, data.menus);
+  const draft = drafts.find(item => item.mode === suggested.mode && item.cycleStep === suggested.cycleStep);
+  return draft ? model.clone(draft) : suggested;
 }
 
 function changeDate(date) {
@@ -224,7 +231,7 @@ function openPicker() {
 function addExercise(name, bodyweight) {
   name = name.trim();
   if (!name || state.exercises.some(exercise => exercise.name === name)) { alert('種目名が空欄か、同じ種目がすでにあります。'); return; }
-  const preset = [data.menus[state.mode], ...Object.values(data.menus)].flatMap(menu => menu.exercises).find(item => item[0] === name);
+  const preset = model.menuIds(data.menus).flatMap(id => data.menus[id].exercises).find(item => item[0] === name);
   state.exercises.push({ name, bodyweight: bodyweight ?? preset?.[2] ?? model.isBodyweight({ name }), sets: [model.blankSet()] });
   openedExercise = name;
   persist();
@@ -232,21 +239,75 @@ function addExercise(name, bodyweight) {
   element('picker').close();
 }
 
+function editableMenus(menus) {
+  return { ...model.clone(menus), rotation: [...model.rotationOf(menus)] };
+}
+
+function renderRotation() {
+  const ids = model.menuIds(menuDraft);
+  const steps = menuDraft.rotation;
+  element('rotation').innerHTML = steps.map((id, i) => {
+    const options = ids.map(key => '<option value="' + key + '"' + (key === id ? ' selected' : '') + '>' +
+      escapeHTML(menuDraft[key].label || '未入力') + '</option>').join('');
+    return '<div class="rotation-row"><span>' + (i + 1) + '</span><select data-step="' + i +
+      '" aria-label="' + (i + 1) + '番目のメニュー">' + options + '</select><button type="button" data-drop-step="' +
+      i + '" aria-label="' + (i + 1) + '番目を外す"' + (steps.length === 1 ? ' disabled' : '') + '>×</button></div>';
+  }).join('');
+  element('addStep').disabled = steps.length >= model.maxSteps;
+  element('addMenu').disabled = ids.length >= model.maxMenus;
+}
+
+function markMenuDirty() {
+  menuDirty = true;
+  element('menuStatus').textContent = '変更はまだ保存されていません';
+}
+
+element('rotation').addEventListener('change', event => {
+  menuDraft.rotation[Number(event.target.dataset.step)] = event.target.value;
+  markMenuDirty();
+});
+element('addStep').onclick = () => {
+  if (menuDraft.rotation.length >= model.maxSteps) return;
+  menuDraft.rotation.push(model.menuIds(menuDraft)[0]);
+  markMenuDirty();
+  renderRotation();
+  element('rotation').querySelector('select[data-step="' + (menuDraft.rotation.length - 1) + '"]').focus();
+};
+element('addMenu').onclick = () => {
+  const ids = model.menuIds(menuDraft);
+  if (ids.length >= model.maxMenus) return;
+  const id = 'M' + Date.now().toString(16).padStart(12, '0') + model.uid().replaceAll('-', '').slice(-20);
+  menuDraft[id] = { label: 'メニュー' + (ids.length + 1), exercises: [['', 3, false]] };
+  if (menuDraft.rotation.length < model.maxSteps) menuDraft.rotation.push(id);
+  markMenuDirty();
+  renderMenus();
+  element('menu-label-' + id).select();
+};
+
 function renderMenus() {
-  element('menuSettings').innerHTML = Object.entries(menuDraft).map(([mode, menu]) =>
-    '<section class="menu-group"><h3>' + escapeHTML(menu.label) + '</h3><label for="menu-label-' + mode + '">メニュー名</label><input id="menu-label-' + mode + '" data-menu-mode="' + mode + '" data-menu-field="label" value="' + escapeHTML(menu.label) + '" maxlength="80" required>' +
+  renderRotation();
+  const ids = model.menuIds(menuDraft);
+  element('menuSettings').innerHTML = ids.map(mode => {
+    const menu = menuDraft[mode];
+    const label = escapeHTML(menu.label);
+    return (
+    '<section class="menu-group"><div class="row between"><label for="menu-label-' + mode + '">メニュー名</label><button type="button" class="text-button danger" data-drop-menu="' + mode + '"' + (ids.length === 1 ? ' disabled' : '') + '>メニューを削除</button></div><input id="menu-label-' + mode + '" data-menu-mode="' + mode + '" data-menu-field="label" value="' + escapeHTML(menu.label) + '" maxlength="80" required>' +
     '<div class="menu-heading"><span>種目</span><span>セット数</span><span></span></div>' +
     menu.exercises.map(([name, count, bodyweight], index) =>
-      '<div class="menu-exercise"><div class="menu-fields"><input aria-label="' + mode + ' ' + (index + 1) + ' 種目名" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="name" value="' + escapeHTML(name) + '" maxlength="80" required><input type="number" inputmode="numeric" aria-label="' + mode + ' ' + (index + 1) + ' セット数" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="count" value="' + escapeHTML(count) + '" min="1" max="30" step="1" required><button type="button" class="remove" data-menu-remove="' + mode + ',' + index + '" aria-label="' + mode + ' ' + (index + 1) + ' 種目を削除">×</button></div><label class="checkbox"><input type="checkbox" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="bodyweight"' + ((bodyweight ?? model.isBodyweight({ name })) ? ' checked' : '') + '>自重</label></div>'
+      '<div class="menu-exercise"><div class="menu-fields"><input aria-label="' + label + ' ' + (index + 1) + ' 種目名" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="name" value="' + escapeHTML(name) + '" maxlength="80" required><input type="number" inputmode="numeric" aria-label="' + label + ' ' + (index + 1) + ' セット数" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="count" value="' + escapeHTML(count) + '" min="1" max="30" step="1" required><button type="button" class="remove" data-menu-remove="' + mode + ',' + index + '" aria-label="' + label + ' ' + (index + 1) + ' 種目を削除">×</button></div><label class="checkbox"><input type="checkbox" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="bodyweight"' + ((bodyweight ?? model.isBodyweight({ name })) ? ' checked' : '') + '>自重</label></div>'
     ).join('') + '<button type="button" class="text-button" data-menu-add="' + mode + '"' + (menu.exercises.length >= 30 ? ' disabled' : '') + '>＋ 種目を追加</button></section>'
-  ).join('');
+    );
+  }).join('');
 }
 
 element('menuSettings').addEventListener('input', event => {
   const input = event.target, field = input.dataset;
   if (!field.menuField) return;
   const menu = menuDraft[field.menuMode];
-  if (field.menuField === 'label') menu.label = input.value;
+  if (field.menuField === 'label') {
+    menu.label = input.value;
+    renderRotation();
+  }
   else {
     const exercise = menu.exercises[Number(field.menuIndex)];
     if (field.menuField === 'name') {
@@ -256,16 +317,21 @@ element('menuSettings').addEventListener('input', event => {
     if (field.menuField === 'count') exercise[1] = input.value === '' ? '' : Number(input.value);
     if (field.menuField === 'bodyweight') exercise[2] = input.checked;
   }
-  menuDirty = true;
-  element('menuStatus').textContent = '変更はまだ保存されていません';
+  markMenuDirty();
 });
 
 element('menuForm').onsubmit = event => {
   event.preventDefault();
   const menus = model.clone(menuDraft);
-  for (const menu of Object.values(menus)) {
+  for (const id of model.menuIds(menus)) {
+    const menu = menus[id];
     menu.label = menu.label.trim();
     menu.exercises.forEach(exercise => { exercise[0] = exercise[0].trim(); });
+  }
+  const labels = model.menuIds(menus).map(id => menus[id].label);
+  if (new Set(labels).size !== labels.length) {
+    element('menuStatus').textContent = 'メニュー名が重複しています。別の名前を入力してください。';
+    return;
   }
   if (!model.validMenus(menus)) {
     element('menuStatus').textContent = '種目名の重複・空欄と、セット数（1〜30）を確認してください。';
@@ -290,7 +356,7 @@ element('menuForm').onsubmit = event => {
   menuDirty = false;
   cloud?.changed();
   state = model.clone(data.drafts[state.id]);
-  menuDraft = model.clone(data.menus);
+  menuDraft = editableMenus(data.menus);
   openedExercise = null;
   renderRecord();
   renderMenus();
@@ -298,7 +364,7 @@ element('menuForm').onsubmit = event => {
 };
 element('resetMenus').onclick = () => {
   if (!confirm('メニューの編集内容を初期設定に戻しますか？入力済みの記録はそのまま残ります。')) return;
-  menuDraft = model.clone(TrainingConfig.menus);
+  menuDraft = editableMenus(TrainingConfig.menus);
   menuDirty = true;
   renderMenus();
   element('menuStatus').textContent = '初期メニューに戻しました。保存すると反映されます。';
@@ -325,6 +391,20 @@ document.addEventListener('click', event => {
     renderHistory();
     element('monthDays').querySelector('[aria-pressed="true"]').focus({preventScroll:true});
   }
+  if (action.dropStep !== undefined && menuDraft.rotation.length > 1) {
+    menuDraft.rotation.splice(Number(action.dropStep), 1);
+    markMenuDirty();
+    renderRotation();
+  }
+  if (action.dropMenu && model.menuIds(menuDraft).length > 1) {
+    const id = action.dropMenu;
+    if (!confirm('「' + menuDraft[id].label + '」をメニューと順番から外しますか？過去の記録は残ります。')) return;
+    delete menuDraft[id];
+    menuDraft.rotation = menuDraft.rotation.filter(key => key !== id);
+    if (!menuDraft.rotation.length) menuDraft.rotation.push(model.menuIds(menuDraft)[0]);
+    markMenuDirty();
+    renderMenus();
+  }
   if (action.menuAdd) {
     const menu = menuDraft[action.menuAdd];
     if (menu.exercises.length >= 30) return;
@@ -347,10 +427,20 @@ document.addEventListener('click', event => {
   }
   if (action.mode === state.mode) { openedExercise = null; renderExercises(); }
   if (action.mode && action.mode !== state.mode) {
-    persist();
-    const matching = Object.values(data.drafts).filter(record => record.date === state.date && record.mode === action.mode).at(-1);
+    persist(false);
+    const matching = Object.values(data.drafts).find(record => record.date === state.date &&
+      record.mode === action.mode && record.exercises.some(exercise => exercise.sets.some(model.entered)));
     const saved = model.sortHistory(data.history).find(record => record.date === state.date && record.mode === action.mode);
-    state = matching || saved ? model.clone(matching || saved) : model.fresh(data.history, state.date, action.mode, data.menus);
+    const blank = Object.values(data.drafts).find(record => record.date === state.date && record.mode === action.mode);
+    if (matching || saved) state = model.clone(matching || saved);
+    else {
+      state = model.fresh(data.history, state.date, action.mode, data.menus);
+      if (blank) {
+        state.id = blank.id;
+        state.exercises = model.clone(blank.exercises);
+      }
+      state.manualMode = true;
+    }
     openedExercise = null;
     persist(false); renderRecord();
   }
@@ -487,19 +577,30 @@ function applyCloudItem(row) {
     } else {
       const previous = updated.drafts[id] || updated.history.find(record => record.id === id) || {};
       const record = { ...previous, ...model.clone(row.payload), draftUpdated: row.updated_at };
+      for (const key of ['rotation', 'cycleStep', 'menuLabel']) {
+        if (!(key in row.payload)) delete record[key];
+      }
       updated.drafts[id] = record;
       updated.history = model.syncRecord(updated.history, record, row.updated_at);
     }
   }
   let nextState = updated.drafts[state.id];
   if (!nextState) nextState = model.fresh(updated.history, state.date, state.mode, updated.menus);
-  if (!state.exercises.some(exercise => exercise.sets.some(model.entered)) && !row.deleted && row.item_key.startsWith('record:') && row.payload.date === state.date && row.payload.mode === state.mode) nextState = updated.drafts[row.payload.id];
+  if (!row.deleted && row.item_key.startsWith('record:') &&
+      !nextState.exercises.some(exercise => exercise.sets.some(model.entered))) {
+    if (row.payload.date === state.date && (!state.manualMode || row.payload.mode === state.mode)) {
+      nextState = updated.drafts[row.payload.id];
+    } else if (!state.manualMode && row.payload.date < state.date) {
+      const suggested = model.fresh(updated.history, state.date, undefined, updated.menus);
+      if (suggested.mode !== state.mode || suggested.cycleStep !== state.cycleStep) nextState = {...suggested, id: state.id};
+    }
+  }
   updated.drafts[nextState.id] = model.clone(nextState);
   updated.currentId = nextState.id;
   localStorage.setItem(storageKey, JSON.stringify(updated));
   data = updated;
   state = model.clone(nextState);
-  if (!menuDirty) menuDraft = model.clone(data.menus);
+  if (!menuDirty) menuDraft = editableMenus(data.menus);
   renderRecord();
   if (!element('history').hidden) renderHistory();
   if (!element('settings').hidden && !menuDirty) renderMenus();
@@ -516,7 +617,7 @@ cloud = TrainingCloud.create({
   model,
   read: base => TrainingSync.itemsFromData(data, base, model, TrainingConfig.menus),
   apply: applyCloudItem,
-  canApply: () => !element('exercises').contains(document.activeElement),
+  canApply: row => !(row.item_key === 'menus' && menuDirty) && !element('exercises').contains(document.activeElement),
   blocked: () => storageBlocked,
 });
 if (!storageBlocked) void cloud.start();

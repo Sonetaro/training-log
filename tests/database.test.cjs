@@ -14,6 +14,7 @@ test('database isolates accounts and requires revision checks for all writes', a
     await db.query('insert into auth.users(id) values ($1), ($2)', [alice, bob]);
     await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261208092114_training_sync.sql'), 'utf8'));
     await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210070717_training_program_cycle.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261211082649_personal_rotations.sql'), 'utf8'));
     const record = { id: 'test-record', date: '2026-12-08', mode: 'A', exercises: [{ name: '懸垂', bodyweight: true, sets: [{ w: '', r: '8', recordedAt: '2026-12-08T08:00:00Z' }] }] };
     const save = async (key, payload, revision) => (await db.query('select public.save_training_item($1,$2::jsonb,$3) as result', [key, JSON.stringify(payload), revision])).rows[0].result;
     const asUser = async id => { await db.exec('reset role;'); await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]); await db.exec('set role authenticated;'); };
@@ -34,9 +35,17 @@ test('database isolates accounts and requires revision checks for all writes', a
     await asUser(bob);
     assert.equal((await db.query('select * from public.training_items')).rows.length, 0);
     assert.equal((await db.query('select * from public.training_log_sets')).rows.length, 0);
+    const extra = 'M' + 'a'.repeat(32);
+    const custom = { [extra]: config.menus.B, rotation: [extra, extra] };
+    assert.equal((await save('menus', custom, 0)).ok, true);
+    assert.equal((await save('record:custom', {...record,id:'custom',mode:extra,rotation:custom.rotation,cycleStep:1,menuLabel:'背中'}, 0)).ok,true);
+    await assert.rejects(save('menus', {...custom,rotation:['A']}, 1), /Invalid training data/);
+    await assert.rejects(save('menus', {...custom,rotation:[]}, 1), /Invalid training data/);
+    await assert.rejects(save('record:custom', {...record,id:'custom',mode:extra,rotation:['A'],cycleStep:0}, 1), /Invalid training data/);
     const own = await save('record:test-record', record, 0);
     assert.equal(own.item.user_id, bob);
     await asUser(alice);
+    assert.deepEqual((await db.query("select payload from public.training_items where item_key='menus'")).rows[0].payload, config.menus);
     const updated = { ...record, exercises: [{ ...record.exercises[0], sets: [{ w: '', r: '9' }] }] };
     assert.equal((await save('record:test-record', updated, 1)).item.revision, 2);
     const conflict = await save('record:test-record', record, 1);

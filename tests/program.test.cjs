@@ -82,3 +82,34 @@ test('old chin-up and dip names remain available as previous sets, light bench s
   assert.equal(model.previous([prior], current, 'ベンチプレス（軽め）'), null);
   assert.equal(model.isBodyweight({name:'ディップス'}),true);
 });
+
+test('personal rotations survive sync, rest days, manual extras and deleted menus', () => {
+  const extra = 'M' + 'a'.repeat(32);
+  const menus = { ...config.menus, [extra]: { label: '腕', exercises: [['カール', 2]] }, rotation: [extra,'A',extra,'B'] };
+  assert.ok(model.validMenus(menus));
+  let history = [];
+  for (let i = 0; i < 5; i++) {
+    const date = model.shiftDate('2026-12-01', i * 2);
+    const session = model.fresh(history, date, undefined, menus);
+    assert.equal(session.mode, [extra,'A',extra,'B',extra][i]);
+    model.updateSet(session, 0, 0, 'w', '10');
+    model.updateSet(session, 0, 0, 'r', '8');
+    const saved = sync.recordPayload(session, model);
+    assert.ok(model.isRecord(saved));
+    history.push(saved);
+  }
+  const manual = model.fresh(history, '2026-12-10', 'C', menus);
+  model.updateSet(manual, 0, 0, 'w', '20');
+  model.updateSet(manual, 0, 0, 'r', '5');
+  history.push(manual);
+  assert.equal(model.fresh(history, '2026-12-11', undefined, menus).mode, 'A');
+  const single = {B: config.menus.B, rotation:['B']};
+  const blank = model.fresh(history, '2026-12-12', undefined, menus);
+  const updated = model.applyMenus({...model.empty(),menus,history,drafts:{[blank.id]:blank}},single);
+  assert.deepEqual(updated.history, history);
+  assert.equal(updated.drafts[blank.id].mode, 'B');
+  assert.equal(model.recordLabel(history[0], single), '腕');
+  assert.deepEqual(model.upgradeMenus(updated).menus, single);
+  assert.ok(model.validateData(updated));
+  assert.equal(model.validMenus({...single,rotation:['A']}), false);
+});
