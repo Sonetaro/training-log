@@ -66,3 +66,16 @@ Supabase連携の読み取り機能で、対象プロジェクトのtraining_log
 - [Redirect URL](https://supabase.com/docs/guides/auth/redirect-urls)
 - [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
 - [JavaScript SDK](https://supabase.com/docs/reference/javascript/installing)
+
+## ChatGPT で振り返る
+
+アプリの「同期済み」→「ChatGPTで振り返る」で期間を選び、確認した内容を自分のチャットにコピーできます。未同期の記録と未完成のセットは除きます。自動送信はしません。
+
+カスタムMCP接続が利用できる場合は各自のChatGPTで次の設定を行います。
+
+1. アプリの「ChatGPTから直接読み取る」で接続先をコピーします。
+2. Web版ChatGPTのカスタム接続の追加画面で、名前に「トレーニング記録」、MCPサーバーにコピーしたURLを指定します。認証はOAuth、クライアントは動的登録です。
+3. 自分のアプリ登録メールで本人確認し、接続先と権限を確認して許可します。コードや認証用のURLはチャットに貼らないでください。
+4. 接続を選択して「今週のトレーニングを読み取って評価して」と依頼します。アプリの「ChatGPTから直接読み取る」から許可を取り消せます。取得済みの内容はチャットに残ります。
+
+管理者向けの設定は、先に restrict_oauth_to_workout_reads の移行を適用し、training-log 関数を公開、最後にOAuthサーバーの認可パスを /consent.html にして動的登録を有効にします。関数はゲートウェイのJWT検証をオフにし、公開する認証メタデータ以外は withSupabase の user 認証を必須にします。認可画面は chatgpt.com の所定のコールバックだけを受け付けます。OAuthの記録読み取りには有効な本人のセッションと同意が必要です。利用者に管理用の接続やキーを渡さないでください。

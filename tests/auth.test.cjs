@@ -94,7 +94,7 @@ test('login form keeps failed codes editable, throttles sends, and hides code in
       return args.token === '123456' ? { data: { session: { user: { id: 'user', email: args.email } } }, error: null } : { error: { code: 'otp_expired', status: 403 } };
     },
   };
-  const context = { module: { exports: {} }, URL, URLSearchParams, Date, document: { getElementById: element, addEventListener() {} }, window: { location: { href: 'https://app.example.test/' }, addEventListener() {} }, localStorage: { getItem() { return null; } }, navigator: { onLine: true }, setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {}, supabase: { createClient: () => ({ auth }) }, TrainingSync: { blankMeta: () => ({}), Engine: class { constructor() { this.meta = {}; } bind(id) { this.userId = id; } } } };
+  const context = { TrainingReview: require('../review.js'), module: { exports: {} }, URL, URLSearchParams, Date, document: { getElementById: element, addEventListener() {} }, window: { location: { href: 'https://app.example.test/' }, addEventListener() {} }, localStorage: { getItem() { return null; } }, navigator: { onLine: true }, setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {}, supabase: { createClient: () => ({ auth }) }, TrainingSync: { blankMeta: () => ({}), Engine: class { constructor() { this.meta = {}; } bind(id) { this.userId = id; } } } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../cloud.js'), 'utf8'), context);
   const app = context.module.exports.create({ config: { url: 'https://test.supabase.co', publishableKey: 'sb_publishable_test' }, blocked: () => false });
   await app.start();

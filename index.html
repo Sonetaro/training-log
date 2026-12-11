@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261211-rotations">
-  <script src="config.js?v=20261211-rotations" defer></script>
-  <script src="model.js?v=20261211-rotations" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261211-review">
+  <script src="config.js?v=20261211-review" defer></script>
+  <script src="model.js?v=20261211-review" defer></script>
   <script src="cloud-config.js" defer></script>
-  <script src="sync.js?v=20261211-rotations" defer></script>
-  <script src="cloud.js?v=20261211-rotations" defer></script>
-  <script src="app.js?v=20261211-rotations" defer></script>
+  <script src="sync.js?v=20261211-review" defer></script>
+  <script src="review.js?v=20261211-review" defer></script>
+  <script src="cloud.js?v=20261211-review" defer></script>
+  <script src="app.js?v=20261211-review" defer></script>
 </head>
 <body>
   <main>
@@ -76,6 +77,25 @@
     </form>
     <div id="cloudSignedIn" hidden><p id="cloudEmailDisplay" class="muted"></p><button id="cloudSignOut" class="text-button">ログアウト</button></div>
     <p id="cloudMessage" class="muted" role="status"></p>
+    <details id="review" hidden>
+      <summary>ChatGPTで振り返る</summary>
+      <p class="muted">同期したセットを確認して、自分のチャットに貼り付けられます。</p>
+      <label for="reviewPeriod">期間</label>
+      <select id="reviewPeriod"><option value="week">今週（月曜から今日）</option><option value="last">先週（月〜日）</option><option value="28">直近4週間</option></select>
+      <p id="reviewStatus" class="muted" role="status"></p>
+      <div id="reviewResult" hidden>
+        <textarea id="reviewText" aria-label="コピーする記録" readonly rows="6"></textarea>
+        <div class="row wrap"><button id="copyReview" class="primary">記録をコピー</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPTを開く</a></div>
+      </div>
+      <details id="connections">
+        <summary>ChatGPTから直接読み取る</summary>
+        <p class="muted">カスタム接続が使える場合は、各自のChatGPTで次のMCPサーバーを追加し、OAuthで自分の記録の閲覧を許可します。接続先は全員共通です。</p>
+        <input id="reviewEndpoint" readonly aria-label="MCPサーバーURL">
+        <button id="copyEndpoint">接続先をコピー</button>
+        <p id="connectionStatus" class="muted" role="status"></p>
+        <div id="grants"></div>
+      </details>
+    </details>
     <section id="cloudConflict" hidden>
       <h3>同じ記録が別の端末でも変更されています</h3>
       <p class="muted">内容を確認し、使う方を選んでください。選択前の内容はこの端末に控えを残します。</p>

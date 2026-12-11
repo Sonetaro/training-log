@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://mmaecwtqowgjimrlfdte.supabase.co; base-uri 'none'; form-action 'none'">
+  <title>ChatGPTとの接続 · トレーニング記録</title>
+  <link rel="stylesheet" href="styles.css?v=20261211-review">
+  <script src="cloud-config.js" defer></script>
+  <script src="vendor/supabase-2.120.0.js" defer></script>
+  <script src="consent.js?v=20261211-review" defer></script>
+</head>
+<body>
+  <main>
+    <h1>ChatGPTとの接続</h1>
+    <p>自分のChatGPTから接続を始めた場合だけ続けてください。確認コードをチャットや他の人に渡さないでください。</p>
+    <form id="login" hidden>
+      <label for="email">トレーニング記録に登録したメールアドレス</label>
+      <input type="email" id="email" autocomplete="email" required>
+      <p><button id="send">コードを送る</button></p>
+    </form>
+    <form id="verify" hidden>
+      <label for="code">メールの確認コード</label>
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required>
+      <p><button class="primary" id="check">本人確認</button></p>
+    </form>
+    <p id="message" role="status" class="muted"></p>
+    <section id="permission" hidden>
+      <h2 id="account"></h2>
+      <p>許可すると、ChatGPTは同期済みの過去と今後の記録を、1回につき最大31日分読み取れます。日付、メニュー名、種目、セット、重量、回数、記録時刻が対象です。記録の変更や削除はできません。</p>
+      <p id="scopes" class="muted"></p>
+      <p class="muted">アプリの「同期済み」から、いつでも許可を取り消せます。取得済みのチャットには記録が残ります。</p>
+      <div class="row wrap"><button id="allow" class="primary">読み取りを許可</button><button id="deny">許可しない</button></div>
+    </section>
+  </main>
+</body>
+</html>

@@ -75,6 +75,12 @@ const TrainingCloud = (() => {
       if (!response.ok) throw Error('Cloud request failed: ' + response.status);
       return response.json();
     }
+    const review = TrainingReview.create({
+      element, model, config, request,
+      owner: () => stopped || blocked() ? null : session?.user.id,
+      oauth: () => client.auth.oauth,
+    });
+    element('cloudDialog').onclose = () => review.reset();
     const transport = {
       async list(userId) {
         const rows = [];
@@ -129,17 +135,21 @@ const TrainingCloud = (() => {
     async function useSession(next) {
       if (stopped) return;
       try {
+        if (session?.user.id !== next?.user.id) review.reset();
         engine.bind(next?.user.id || null);
         session = next;
         element('cloudLoginForm').hidden = !!next;
         element('cloudCodeForm').hidden = !!next;
         element('cloudSignedIn').hidden = !next;
+        element('review').hidden = !next || blocked();
         element('cloudEmailDisplay').textContent = next?.user.email || '';
         if (next) { element('cloudCode').value = ''; lastError = ''; schedule(0); }
         else { clearTimeout(retryTimer); setStatus('ログインして同期'); }
       } catch (error) {
         engine.bind(null);
         session = null;
+        review.reset();
+        element('review').hidden = true;
         lastError = error.message;
         setStatus('接続先の確認');
         element('cloudLoginForm').hidden = true;
@@ -159,7 +169,7 @@ const TrainingCloud = (() => {
           engine = new TrainingSync.Engine({ project: config.url, meta, read, apply, canApply, saveMeta: value => localStorage.setItem(metaKey, JSON.stringify(value)), transport, onStatus: setStatus });
           const library = await loadLibrary();
           client = library.createClient(config.url, config.publishableKey, { auth: { storageKey: 'ab-training-auth-' + new URL(config.url).hostname, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: authFlowForUrl(window.location.href) }, global: { fetch: timeoutFetch } });
-          client.auth.onAuthStateChange((event, next) => { if (engine.userId && next?.user.id !== engine.userId) { engine.bind(null); session = null; } setTimeout(() => { void useSession(next); }, 0); });
+          client.auth.onAuthStateChange((event, next) => { if (engine.userId && next?.user.id !== engine.userId) { engine.bind(null); session = null; review.reset(); element('review').hidden = true; } setTimeout(() => { void useSession(next); }, 0); });
           const { data, error } = await client.auth.getSession();
           if (error) throw error;
           initialized = true;
@@ -251,7 +261,7 @@ const TrainingCloud = (() => {
       start,
       changed() { if (session && !stopped) { setStatus('pending'); schedule(); } },
       refresh() { schedule(0); },
-      stop() { stopped = true; clearTimeout(retryTimer); clearInterval(pullTimer); clearInterval(codeTimer); engine?.bind(null); setStatus('同期を停止'); },
+      stop() { stopped = true; review.reset(); element('review').hidden = true; clearTimeout(retryTimer); clearInterval(pullTimer); clearInterval(codeTimer); engine?.bind(null); setStatus('同期を停止'); },
       get base() { return engine?.meta.base || {}; },
     };
   }

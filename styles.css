@@ -135,3 +135,9 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 .rotation-row button { border-color: transparent; }
 #addMenu { margin-bottom: 16px; }
 #dayMenus button { max-width: 100%; overflow-wrap: anywhere; }
+
+#review, #connections { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+#review summary, #review a { cursor: pointer; color: var(--accent); font-size: .875rem; padding-block: 10px; }
+#review p { margin: 6px 0 12px; }
+#review textarea, #review input { margin-bottom: 8px; }
+#grants { overflow-wrap: anywhere; }
