@@ -6,7 +6,7 @@ const TrainingConfig = {
   menus: {
     A: {
       label: 'A胸メイン',
-      exercises: [['ベンチプレス', 4], ['ディップス', 3, true], ['ブルガリアンスクワット（軽め）', 2]],
+      exercises: [['ベンチプレス', 4], ['ディップス', 3, true], ['ブルガリアンスクワット', 2]],
     },
     B: {
       label: 'B',

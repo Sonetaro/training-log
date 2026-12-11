@@ -26,7 +26,7 @@ data.menus ??= model.clone(TrainingConfig.menus);
 data = model.upgradeMenus(data);
 let menuDraft = model.clone(data.menus);
 let state = recordForDate(model.dateKey());
-let openedExercise = state.exercises[0]?.name;
+let openedExercise = null;
 for (const timer of Object.values(data.timers)) timer.startedAt = null;
 
 function persist(syncHistory = true) {
@@ -42,8 +42,7 @@ function persist(syncHistory = true) {
   }
   try {
     localStorage.setItem(storageKey, JSON.stringify(data));
-    const incomplete = state.exercises.some(exercise => exercise.sets.some(set => model.entered(set) && !model.validSet(exercise, set)));
-    element('saveStatus').textContent = incomplete ? '入力途中 · 端末に保存済み' : '端末に保存済み';
+    element('saveStatus').textContent = '';
     element('warning').hidden = true;
     cloud?.changed();
     return true;
@@ -84,22 +83,60 @@ function exerciseSummary(exercise) {
   return sets.length ? sets.map(set => setText(exercise, set)).join(' / ') : '未入力 · ' + exercise.sets.length + 'セット';
 }
 
+function displayDate(date) {
+  const weekday = '日月火水木金土'[new Date(date + 'T12:00:00').getDay()];
+  return date.replaceAll('-', '/') + '(' + weekday + ')';
+}
+
+function setInfo(exercise, set) {
+  const info = [timeMarkup(set)];
+  if (!model.isBodyweight(exercise) && model.validSet(exercise, set) && Number(set.w) > 0) {
+    const reps = Number(set.r);
+    const estimate = Number(set.w) * (reps === 1 ? 1 : 1 + reps / 30);
+    info.push('推定1RM ' + Number(estimate.toFixed(1)) + ' kg');
+  }
+  return info.filter(Boolean).join(' · ');
+}
+
+function setRow(exercise, i, j) {
+  const set = exercise.sets[j] || model.blankSet();
+  const label = escapeHTML(model.displayName(exercise.name)) + ' ' + (j + 1);
+  const bodyweight = model.isBodyweight(exercise);
+  const previousWeight = exercise.sets[j - 1]?.w;
+  return `<div class="set-entry"><div class="setgrid"><span>${j + 1}</span>
+    <button class="repeat-weight" data-repeat="${i},${j}" aria-label="${label} 前のセットの重量をコピー" title="前の重量をコピー" ${model.numeric(previousWeight) ? '' : 'disabled'}>↑</button>
+    <input type="number" inputmode="decimal" step="any" ${bodyweight ? '' : 'min="0"'} aria-label="${label} 重量" data-exercise="${i}" data-set="${j}" data-field="w" placeholder="${bodyweight ? '自重' : 'kg'}" value="${escapeHTML(set.w)}">
+    <input type="number" inputmode="numeric" min="1" step="1" aria-label="${label} 回数" data-exercise="${i}" data-set="${j}" data-field="r" placeholder="回" value="${escapeHTML(set.r)}">
+    <button class="remove" aria-label="${label} セット削除" data-remove="${i},${j}" ${j >= exercise.sets.length ? 'disabled' : ''}>×</button></div>
+    <span class="set-time" id="time-${i}-${j}">${setInfo(exercise,set)}</span></div>`;
+}
+
+// The extra row becomes part of the record only when someone types in it.
+function visibleSetCount(exercise) {
+  const sets = exercise.sets;
+  const extra = !sets.length || model.validSet(exercise, sets.at(-1));
+  return Math.min(200, sets.length + Number(extra));
+}
+
 function renderExercises() {
-  element('exercises').innerHTML = state.exercises.length ? state.exercises.map((exercise, exerciseIndex) => {
+  element('exercises').innerHTML = state.exercises.map((exercise, i) => {
     const prior = model.previous(data.history, state, exercise.name);
-    const name = escapeHTML(exercise.name);
-    const bodyweight = model.isBodyweight(exercise);
-    return '<details class="exercise" data-exercise="' + exerciseIndex + '"' + (openedExercise === exercise.name ? ' open' : '') + '><summary><h3 class="exercise-title">' + name + '</h3><span class="exercise-summary" id="summary-' + exerciseIndex + '">' + escapeHTML(exerciseSummary(exercise)) + '</span></summary><div class="exercise-content"><p class="previous">' + (prior ? '前回 ' + escapeHTML(prior.date) + '　' + prior.sets.map(set => escapeHTML(setText({ ...exercise, bodyweight: prior.bodyweight }, set))).join(' / ') : '前回の記録なし') + '</p>' +
-      '<div class="setgrid set-heading"><span>組</span><span>' + (bodyweight ? '加重 kg' : '重量 kg') + '</span><span>回数</span><span></span></div>' +
-      exercise.sets.map((set, setIndex) => '<div class="set-entry"><div class="setgrid"><span>' + (setIndex + 1) + '</span><input type="number" inputmode="decimal" step="any" ' + (bodyweight ? '' : 'min="0" ') + 'aria-label="' + name + ' ' + (setIndex + 1) + ' 重量" data-exercise="' + exerciseIndex + '" data-set="' + setIndex + '" data-field="w" placeholder="' + (bodyweight ? '自重' : 'kg') + '" value="' + escapeHTML(set.w) + '"><input type="number" inputmode="numeric" min="1" step="1" aria-label="' + name + ' ' + (setIndex + 1) + ' 回数" data-exercise="' + exerciseIndex + '" data-set="' + setIndex + '" data-field="r" placeholder="回" value="' + escapeHTML(set.r) + '"><button class="remove" aria-label="' + name + ' ' + (setIndex + 1) + ' セット削除" data-remove="' + exerciseIndex + ',' + setIndex + '">×</button></div><span class="set-time" id="time-' + exerciseIndex + '-' + setIndex + '">' + timeMarkup(set) + '</span></div>').join('') +
-      '<div class="exercise-actions"><button data-add="' + exerciseIndex + '">＋ セット</button>' + (prior ? '<button data-copy="' + exerciseIndex + '">前回を入力</button>' : '') + '</div><details class="exercise-options"><summary>種目の設定</summary><label class="checkbox"><input type="checkbox" data-bodyweight="' + exerciseIndex + '"' + (bodyweight ? ' checked' : '') + '>自重種目（重量なしで記録）</label><button class="text-button danger" data-delete-exercise="' + exerciseIndex + '">種目を削除</button></details></div></details>';
-  }).join('') : '<p class="muted">種目を追加して記録を始めましょう。</p>';
+    const previous = prior ? '前回 ' + displayDate(prior.date) + prior.sets.map(set =>
+      '<span>' + escapeHTML(setText({ ...exercise, bodyweight: prior.bodyweight }, set)) + '</span>').join('') : '前回の記録なし';
+    const rows = Array.from({length: visibleSetCount(exercise)}, (_, j) => setRow(exercise, i, j)).join('');
+    return `<details class="exercise" data-exercise="${i}" ${openedExercise === exercise.name ? 'open' : ''}>
+      <summary><h3 class="exercise-title">${escapeHTML(model.displayName(exercise.name))}</h3><span class="exercise-summary" id="summary-${i}">${escapeHTML(exerciseSummary(exercise))}</span></summary>
+      <div class="exercise-content"><p class="previous">${previous}</p>
+      <div class="setgrid set-heading"><span>組</span><span></span><span>${model.isBodyweight(exercise) ? '加重 kg' : '重量 kg'}</span><span>回数</span><span></span></div>
+      <div id="rows-${i}">${rows}</div>
+      <details class="exercise-options"><summary>種目の設定</summary><label class="checkbox"><input type="checkbox" data-bodyweight="${i}" ${model.isBodyweight(exercise) ? 'checked' : ''}>自重種目（重量なしで記録）</label>
+      <button class="text-button danger" data-delete-exercise="${i}">種目を削除</button></details></div></details>`;
+  }).join('') || '<p class="muted">種目を追加して記録を始めましょう。</p>';
 }
 
 function renderRecord() {
   element('date').value = state.date;
-  element('dateLabel').textContent = new Date(state.date + 'T12:00:00').toLocaleDateString('ja-JP', { weekday: 'long' });
-  element('editFlag').textContent = '';
+  element('dateLabel').textContent = displayDate(state.date);
   document.querySelectorAll('[data-mode]').forEach(button => {
     button.classList.toggle('active', button.dataset.mode === state.mode);
     button.setAttribute('aria-pressed', button.dataset.mode === state.mode);
@@ -135,14 +172,47 @@ function changeDate(date) {
   if (date === state.date) return;
   persist(false);
   state = recordForDate(date);
-  openedExercise = state.exercises[0]?.name;
+  openedExercise = null;
   persist(false);
   renderRecord();
   element('toast').textContent = '';
 }
 
+let historyView = 'log';
+let calendarMonth = state.date.slice(0, 7);
+let selectedDay = '';
+
+function renderCalendar(records) {
+  const first = new Date(calendarMonth + '-01T12:00:00');
+  const year = first.getFullYear(), month = first.getMonth();
+  const days = new Date(year, month + 1, 0).getDate();
+  const marked = new Set(records.map(record => record.date));
+  const cells = Array.from('日月火水木金土', day => '<span>' + day + '</span>');
+  for (let i = 0; i < first.getDay(); i++) cells.push('<span></span>');
+  for (let i = 1; i <= days; i++) {
+    const date = calendarMonth + '-' + String(i).padStart(2, '0');
+    cells.push(marked.has(date)
+      ? `<button data-history-day="${date}" aria-label="${displayDate(date)} トレーニング記録" aria-pressed="${date === selectedDay}">${i}</button>`
+      : '<span>' + i + '</span>');
+  }
+  element('monthLabel').textContent = year + '年' + (month + 1) + '月';
+  element('monthDays').innerHTML = cells.join('');
+}
+
 function renderHistory() {
-  element('historyList').innerHTML = model.sortHistory(data.history).map(record => '<article class="history-item"><div class="row between"><strong>' + escapeHTML(record.date) + '　' + escapeHTML(model.recordLabel(record, data.menus)) + '</strong><span class="muted">' + model.countSets(record) + ' セット</span></div>' + record.exercises.map(exercise => '<div class="history-exercise"><b>' + escapeHTML(exercise.name) + '</b>' + exercise.sets.filter(set => model.validSet(exercise, set)).map(set => '<div class="history-set"><span>' + escapeHTML(setText(exercise, set)) + '</span><span class="history-time">' + timeMarkup(set) + '</span></div>').join('') + '</div>').join('') + '<div class="row"><button data-edit="' + escapeHTML(record.id) + '">編集</button><button class="text-button danger" data-delete="' + escapeHTML(record.id) + '">削除</button></div></article>').join('') || '<p class="muted">まだ記録がありません。</p>';
+  let records = model.sortHistory(data.history);
+  const calendar = historyView === 'calendar';
+  element('historyCalendar').hidden = !calendar;
+  document.querySelectorAll('[data-history-view]').forEach(button => {
+    const active = button.dataset.historyView === historyView;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', active);
+  });
+  if (calendar) {
+    renderCalendar(records);
+    records = records.filter(record => record.date === selectedDay);
+  }
+  element('historyList').innerHTML = records.map(record => '<article class="history-item"><div class="row between"><strong>' + displayDate(record.date) + '　' + escapeHTML(model.recordLabel(record, data.menus)) + '</strong><span class="muted">' + model.countSets(record) + ' セット</span></div>' + record.exercises.map(exercise => '<div class="history-exercise"><b>' + escapeHTML(model.displayName(exercise.name)) + '</b>' + exercise.sets.filter(set => model.validSet(exercise, set)).map(set => '<div class="history-set"><span>' + escapeHTML(setText(exercise, set)) + '</span><span class="history-time">' + setInfo(exercise, set) + '</span></div>').join('') + '</div>').join('') + '<div class="row"><button data-edit="' + escapeHTML(record.id) + '">編集</button><button class="text-button danger" data-delete="' + escapeHTML(record.id) + '">削除</button></div></article>').join('') || (calendar && data.history.length ? '' : '<p class="muted">まだ記録がありません。</p>');
 }
 
 function openPicker() {
@@ -221,7 +291,7 @@ element('menuForm').onsubmit = event => {
   cloud?.changed();
   state = model.clone(data.drafts[state.id]);
   menuDraft = model.clone(data.menus);
-  openedExercise = state.exercises[0]?.name;
+  openedExercise = null;
   renderRecord();
   renderMenus();
   element('menuStatus').textContent = 'メニューを保存しました';
@@ -239,6 +309,22 @@ document.addEventListener('click', event => {
   if (!button) return;
   const action = button.dataset;
   if (action.tab) setTab(action.tab);
+  if (action.historyView) {
+    historyView = action.historyView;
+    renderHistory();
+  }
+  if (action.monthStep) {
+    const date = new Date(calendarMonth + '-01T12:00:00');
+    date.setMonth(date.getMonth() + Number(action.monthStep));
+    calendarMonth = model.dateKey(date).slice(0, 7);
+    selectedDay = '';
+    renderHistory();
+  }
+  if (action.historyDay) {
+    selectedDay = action.historyDay;
+    renderHistory();
+    element('monthDays').querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+  }
   if (action.menuAdd) {
     const menu = menuDraft[action.menuAdd];
     if (menu.exercises.length >= 30) return;
@@ -259,32 +345,29 @@ document.addEventListener('click', event => {
     renderMenus();
     element('menuStatus').textContent = '変更はまだ保存されていません';
   }
+  if (action.mode === state.mode) { openedExercise = null; renderExercises(); }
   if (action.mode && action.mode !== state.mode) {
     persist();
     const matching = Object.values(data.drafts).filter(record => record.date === state.date && record.mode === action.mode).at(-1);
     const saved = model.sortHistory(data.history).find(record => record.date === state.date && record.mode === action.mode);
     state = matching || saved ? model.clone(matching || saved) : model.fresh(data.history, state.date, action.mode, data.menus);
-    openedExercise = state.exercises[0]?.name;
+    openedExercise = null;
     persist(false); renderRecord();
   }
-  if (action.add !== undefined) {
-    const exercise = state.exercises[Number(action.add)];
-    exercise.sets.push(model.blankSet()); openedExercise = exercise.name;
-    persist(); renderExercises();
+  if (action.repeat) {
+    const [i, j] = action.repeat.split(',').map(Number);
+    const weight = state.exercises[i].sets[j - 1]?.w;
+    if (model.numeric(weight)) {
+      const input = element('rows-' + i).querySelector('[data-set="' + j + '"][data-field="w"]');
+      input.value = weight;
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    }
   }
   if (action.remove) {
     const [exerciseIndex, setIndex] = action.remove.split(',').map(Number);
     const exercise = state.exercises[exerciseIndex];
     if (model.entered(exercise.sets[setIndex]) && !confirm('このセットを削除しますか？')) return;
     exercise.sets.splice(setIndex, 1); openedExercise = exercise.name;
-    persist(); renderExercises(); updateSummary();
-  }
-  if (action.copy !== undefined) {
-    const exercise = state.exercises[Number(action.copy)];
-    const prior = model.previous(data.history, state, exercise.name);
-    if (!prior || exercise.sets.some(model.entered) && !confirm('入力を前回の内容に置き換えますか？')) return;
-    exercise.sets = prior.sets.map(set => ({ ...set, done: true, recordedAt: new Date().toISOString() }));
-    exercise.bodyweight = prior.bodyweight; openedExercise = exercise.name;
     persist(); renderExercises(); updateSummary();
   }
   if (action.deleteExercise !== undefined && confirm('この種目を今回の記録から削除しますか？')) {
@@ -294,7 +377,7 @@ document.addEventListener('click', event => {
   if (action.edit) {
     persist(false);
     state = model.clone(data.drafts[action.edit] || data.history.find(record => record.id === action.edit));
-    openedExercise = state.exercises[0]?.name;
+    openedExercise = null;
     persist(false); renderRecord(); setTab('record');
   }
   if (action.delete && confirm('この記録を削除しますか？')) {
@@ -318,7 +401,15 @@ element('exercises').addEventListener('input', event => {
   model.updateSet(state, exerciseIndex, setIndex, field.field, input.value);
   persist(); updateSummary();
   element('summary-' + exerciseIndex).textContent = exerciseSummary(state.exercises[exerciseIndex]);
-  element('time-' + exerciseIndex + '-' + setIndex).innerHTML = timeMarkup(state.exercises[exerciseIndex].sets[setIndex]);
+  const exercise = state.exercises[exerciseIndex];
+  const rows = element('rows-' + exerciseIndex);
+  const count = visibleSetCount(exercise);
+  if (rows.children.length < count) rows.insertAdjacentHTML('beforeend', setRow(exercise, exerciseIndex, count - 1));
+  if (rows.children.length > count) rows.lastElementChild.remove();
+  rows.children[setIndex].querySelector('.remove').disabled = false;
+  const next = rows.children[setIndex + 1];
+  if (next) next.querySelector('.repeat-weight').disabled = !model.numeric(exercise.sets[setIndex].w);
+  element('time-' + exerciseIndex + '-' + setIndex).innerHTML = setInfo(exercise, exercise.sets[setIndex]);
 });
 element('exercises').addEventListener('change', event => {
   if (event.target.dataset.bodyweight !== undefined) {
@@ -331,7 +422,10 @@ element('exercises').addEventListener('change', event => {
   }
 });
 element('exercises').addEventListener('toggle', event => {
-  if (event.target.open && event.target.dataset.exercise !== undefined) openedExercise = state.exercises[Number(event.target.dataset.exercise)]?.name;
+  if (!event.target.matches('details.exercise') || !event.target.isConnected) return;
+  const name = state.exercises[Number(event.target.dataset.exercise)]?.name;
+  if (event.target.open) openedExercise = name;
+  else if (openedExercise === name) openedExercise = null;
 }, true);
 element('date').onchange = event => changeDate(event.target.value);
 element('prevDate').onclick = () => changeDate(model.shiftDate(state.date, -1));

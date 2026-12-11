@@ -29,15 +29,15 @@ label { display: block; font-size: .875rem; margin: 12px 0 6px; }
 .tabs { display: flex; border-bottom: 1px solid var(--line); gap: 22px; margin-bottom: 26px; }
 .tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; padding: 12px 4px; color: var(--muted); }
 .tabs button.active { color: var(--ink); border-bottom: 2px solid var(--accent); font-weight: 700; }
-.datebar { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px auto; grid-template-rows: auto 46px; gap: 4px 8px; align-items: center; margin-bottom: 10px; }
-.datebar > button { grid-row: 2; height: 46px; min-width: 0; padding: 0; }
+.datebar { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px auto; grid-template-rows: 46px; gap: 4px 8px; align-items: center; margin-bottom: 10px; }
+.datebar > button { grid-row: 1; height: 46px; min-width: 0; padding: 0; }
 #prevDate { grid-column: 1; }
 #nextDate { grid-column: 3; }
 #today { grid-column: 4; padding-inline: 8px; white-space: nowrap; }
-.date-label { display: contents; }
-.date-label > span { grid-row: 1; grid-column: 2; font-size: .8125rem; color: var(--muted); }
-.date-label input { grid-row: 2; grid-column: 2; height: 46px; width: 100%; max-width: 100%; min-width: 0; font-weight: 600; appearance: none; }
-.date-label input::-webkit-date-and-time-value { text-align: center; min-width: 0; }
+.date-label { grid-column: 2; grid-row: 1; margin: 0; position: relative; display: grid; place-items: center; height: 46px; border: 1px solid #bdc7bf; border-radius: 5px; font-weight: 600; font-size: 1rem; }
+.date-label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.date-label input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+.date-label input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; cursor: pointer; }
 .segmented { display: flex; gap: 6px; }
 .section-title { display: flex; align-items: center; justify-content: space-between; margin: 20px 0 12px; gap: 8px; }
 .exercise { border-top: 1px solid var(--line); }
@@ -49,7 +49,7 @@ details[open] summary .exercise-title::after { content: "−"; }
 .exercise-summary { display: block; color: var(--muted); font-size: .8125rem; margin-top: 3px; overflow-wrap: anywhere; }
 .exercise-content { padding: 0 4px 20px; }
 .previous { color: var(--muted); font-size: .875rem; margin: 0 0 16px; }
-.setgrid { display: grid; grid-template-columns: 28px minmax(60px, 1fr) minmax(55px, 1fr) 44px; gap: 8px; align-items: center; margin: 8px 0; text-align: center; }
+.setgrid { display: grid; grid-template-columns: 28px 40px minmax(60px, 1fr) minmax(55px, 1fr) 44px; gap: 8px; align-items: center; margin: 8px 0; text-align: center; }
 .setgrid input { text-align: center; padding: 8px 4px; }
 .setgrid button { padding: 6px; }
 .setgrid .remove { border-color: transparent; color: var(--muted); }
@@ -72,7 +72,7 @@ dialog::backdrop { background: #16251b66; }
   main { padding: 16px 16px 48px; }
   .app-header { margin-bottom: 12px; }
   .tabs { gap: 8px; margin-bottom: 16px; }
-  .setgrid { gap: 5px; grid-template-columns: 22px minmax(48px, 1fr) minmax(48px, 1fr) 36px; }
+  .setgrid { gap: 5px; grid-template-columns: 20px 32px minmax(48px, 1fr) minmax(48px, 1fr) 36px; }
   .datebar { gap: 4px; }
   .datebar > button { padding: 6px 9px; }
   .date-label input { padding: 8px 4px; }
@@ -116,3 +116,14 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 #cloudConflict { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 20px; }
 #cloudConflict h4 { font-size: .875rem; margin: 16px 0 6px; }
 #cloudConflict pre { font: inherit; font-size: .8125rem; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid var(--line); padding-left: 12px; }
+
+.previous span { display: block; }
+.repeat-weight { color: var(--accent); }
+.record-toolbar { margin-bottom: 16px; }
+.month-nav { margin: 18px 0 8px; }
+.month-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: center; text-align: center; font-variant-numeric: tabular-nums; }
+.month-days span { padding: 8px 0; font-size: .875rem; color: var(--muted); }
+.month-days button { position: relative; padding: 4px; border-color: transparent; color: var(--accent); }
+.month-days button::after { content: ''; position: absolute; bottom: 3px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.month-days button[aria-pressed="true"] { background: var(--soft); border-color: #95b8a1; }
+#saveStatus:empty { display: none; }

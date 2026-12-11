@@ -37,7 +37,8 @@ const TrainingModel = (() => {
     return exercises.length ? [...remaining, { ...clone(record), exercises, updated: now }] : remaining;
   };
   const sortHistory = history => [...history].sort((left, right) => right.date.localeCompare(left.date) || String(right.updated || '').localeCompare(String(left.updated || '')));
-  const exerciseKey = name => ['チンニング', '懸垂', 'チンニング（懸垂）'].includes(name) ? 'チンニング' : ['ディップ', 'ディップス'].includes(name) ? 'ディップス' : name;
+  const displayName = name => name === 'ブルガリアンスクワット（軽め）' ? 'ブルガリアンスクワット' : name;
+  const exerciseKey = name => ['チンニング', '懸垂', 'チンニング（懸垂）'].includes(name) ? 'チンニング' : ['ディップ', 'ディップス'].includes(name) ? 'ディップス' : displayName(name);
   const previous = (history, record, name) => {
     for (const prior of sortHistory(history)) {
       if (prior.id === record.id || prior.date >= record.date) continue;
@@ -101,7 +102,16 @@ const TrainingModel = (() => {
       const unchanged = !data.menusEdited && ['A', 'B', 'C'].every(mode =>
         data.menus[mode].label === previousDefaults[mode].label &&
         JSON.stringify(data.menus[mode].exercises) === JSON.stringify(previousDefaults[mode].exercises));
-      return unchanged ? applyMenus(data, configuration.menus) : data;
+      if (unchanged) return applyMenus(data, configuration.menus);
+      if (!data.menusEdited && data.menus.A.exercises.some(([name]) => displayName(name) !== name)) {
+        const menus = clone(data.menus);
+        menus.A.exercises.forEach(item => { item[0] = displayName(item[0]); });
+        if (['A', 'B', 'C'].every(mode => menus[mode].label === configuration.menus[mode].label &&
+          JSON.stringify(menus[mode].exercises) === JSON.stringify(configuration.menus[mode].exercises))) {
+          return applyMenus(data, menus);
+        }
+      }
+      return data;
     }
     const menus = data.menusEdited ? { ...clone(data.menus), C: clone(configuration.menus.C) } : configuration.menus;
     return applyMenus(data, menus);
@@ -167,7 +177,7 @@ const TrainingModel = (() => {
     }
     return Object.values(data.timers).every(timer => Number.isFinite(timer.elapsedMs) && timer.elapsedMs >= 0 && (timer.startedAt === null || Number.isFinite(timer.startedAt) && timer.startedAt >= 0));
   };
-  return { templates, blankSet, uid, clone, dateKey, validDate, shiftDate, isBodyweight, entered, numeric, validSet, volume, countSets, syncRecord, sortHistory, previous, recommendations, fresh, nextCycleStep, validMenus, applyMenus, upgradeMenus, recordLabel, updateSet, elapsedMs, stopTimer, startTimer, formatTime, bodyMetrics, isRecord, empty, migrate, validateData };
+  return { displayName, templates, blankSet, uid, clone, dateKey, validDate, shiftDate, isBodyweight, entered, numeric, validSet, volume, countSets, syncRecord, sortHistory, previous, recommendations, fresh, nextCycleStep, validMenus, applyMenus, upgradeMenus, recordLabel, updateSet, elapsedMs, stopTimer, startTimer, formatTime, bodyMetrics, isRecord, empty, migrate, validateData };
 })();
 
 if (typeof module !== 'undefined') module.exports = TrainingModel;

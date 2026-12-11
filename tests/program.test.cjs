@@ -54,6 +54,7 @@ test('menu upgrade preserves entered records and refreshes only blank drafts', (
 test('moving default exercises preserves entered drafts, history and customized menus', () => {
   const data = model.empty();
   data.menus = model.clone(config.menus);
+  data.menus.A.exercises.at(-1)[0] = 'ブルガリアンスクワット（軽め）';
   data.menus.A.exercises.splice(1, 0, ['ダンベルプレス', 3]);
   data.menus.C.exercises[2] = ['ベンチプレス（軽め）', 2];
   const blank = model.fresh([], '2026-12-12', 'C', data.menus);

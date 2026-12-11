@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261211-menus">
-  <script src="config.js?v=20261211-menus" defer></script>
-  <script src="model.js?v=20261211-menus" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261211-entry">
+  <script src="config.js?v=20261211-entry" defer></script>
+  <script src="model.js?v=20261211-entry" defer></script>
   <script src="cloud-config.js" defer></script>
-  <script src="sync.js?v=20261211-menus" defer></script>
+  <script src="sync.js?v=20261211-entry" defer></script>
   <script src="cloud.js" defer></script>
-  <script src="app.js?v=20261211-today" defer></script>
+  <script src="app.js?v=20261211-entry" defer></script>
 </head>
 <body>
   <main>
@@ -30,17 +30,22 @@
         <button id="nextDate" aria-label="次の日">›</button>
         <button id="today" class="text-button">今日</button>
       </div>
-      <div class="row between"><span id="editFlag" class="muted"></span><span id="saveStatus" class="muted" role="status"></span></div>
+      <span id="saveStatus" class="muted" role="status"></span>
       <section id="trainingPanel">
         <div class="record-toolbar"><div class="segmented" aria-label="今日のメニュー"><button data-mode="A">A胸メイン</button><button data-mode="B">B</button><button data-mode="C">A脚メイン</button></div><span class="muted"><span id="totalSets">0</span> セット · <span id="totalVolume">0</span> kg</span></div>
-        <p class="record-hint">重量と回数を入れるだけ。自動で保存します。</p>
         <div id="exercises"></div>
         <button id="addExercise" class="text-button add-exercise">＋ 種目を追加</button>
       </section>
       <p id="toast" role="status"></p>
     </section>
     <section id="history" hidden>
-      <div class="section-title"><h2>トレーニング履歴</h2></div><div id="historyList"></div>
+      <div class="section-title"><h2>トレーニング履歴</h2></div>
+      <div class="segmented" aria-label="履歴の表示"><button data-history-view="calendar">カレンダー</button><button data-history-view="log">ログ</button></div>
+      <div id="historyCalendar" hidden>
+        <div class="row between month-nav"><button data-month-step="-1" aria-label="前の月">‹</button><strong id="monthLabel"></strong><button data-month-step="1" aria-label="次の月">›</button></div>
+        <div class="month-days" id="monthDays"></div>
+      </div>
+      <div id="historyList"></div>
     </section>
     <section id="settings" hidden>
       <h2>トレーニングメニュー</h2>
