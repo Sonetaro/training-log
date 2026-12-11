@@ -121,7 +121,7 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 .repeat-weight { color: var(--accent); }
 .record-toolbar { margin-bottom: 16px; }
 .month-nav { margin: 18px 0 8px; }
-.month-nav button { touch-action: manipulation; }
+#prevDate, #nextDate, .month-nav button { touch-action: manipulation; }
 .month-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: center; text-align: center; font-variant-numeric: tabular-nums; }
 .month-days span { padding: 8px 0; font-size: .875rem; color: var(--muted); }
 .month-days button { position: relative; padding: 4px; border-color: transparent; color: var(--accent); }
