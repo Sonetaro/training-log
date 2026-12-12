@@ -89,9 +89,14 @@
       </div>
       <details id="connections">
         <summary>ChatGPTから直接読み取る</summary>
-        <p class="muted">カスタム接続が使える場合は、各自のChatGPTで次のMCPサーバーを追加し、OAuthで自分の記録の閲覧を許可します。接続先は全員共通です。</p>
+        <p class="muted"><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPTのプラグイン</a>で「＋」→「カスタム MCP サーバーを追加」を開き、下のURLを入力します。</p>
         <input id="reviewEndpoint" readonly aria-label="MCPサーバーURL">
         <button id="copyEndpoint">接続先をコピー</button>
+        <ol class="muted">
+          <li>「OAuthの詳細設定」で「ユーザー定義の OAuth クライアント」を選び、表示されたコールバック URL をアプリの管理者に伝えます。</li>
+          <li>管理者から受け取ったクライアント ID を入力し、トークンの認証方法に「none」を選びます。シークレット欄は空欄です。</li>
+          <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認して読み取りを許可します。</li>
+        </ol>
         <p id="connectionStatus" class="muted" role="status"></p>
         <div id="grants"></div>
       </details>
