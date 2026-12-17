@@ -31,9 +31,9 @@ label { display: block; font-size: .875rem; margin: 12px 0 6px; }
 .tabs button.active { color: var(--ink); border-bottom: 2px solid var(--accent); font-weight: 700; }
 .datebar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px auto; grid-template-rows: 46px; gap: 4px 8px; align-items: center; margin-bottom: 10px; }
 .datebar > button { grid-row: 1; height: 46px; min-width: 0; padding: 0; }
-#prevDate { grid-column: 1; }
-#nextDate { grid-column: 3; }
-#today { grid-column: 4; padding-inline: 8px; white-space: nowrap; }
+#prevDate, #bodyPrev { grid-column: 1; }
+#nextDate, #bodyNext { grid-column: 3; }
+#today, #bodyToday { grid-column: 4; padding-inline: 8px; white-space: nowrap; }
 .date-label { grid-column: 2; grid-row: 1; margin: 0; position: relative; display: grid; place-items: center; height: 46px; border: 1px solid #bdc7bf; border-radius: 5px; font-weight: 600; font-size: 1rem; }
 .date-label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .date-label input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
@@ -132,7 +132,7 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 .repeat-weight { color: var(--accent); }
 .record-toolbar { margin-bottom: 16px; }
 .month-nav { margin: 18px 0 8px; }
-#prevDate, #nextDate { touch-action: none; -webkit-user-select: none; user-select: none; }
+#prevDate, #nextDate, #bodyPrev, #bodyNext { touch-action: none; -webkit-user-select: none; user-select: none; }
 .month-nav button { touch-action: manipulation; }
 .month-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: center; text-align: center; font-variant-numeric: tabular-nums; }
 .month-days span { padding: 8px 0; font-size: .875rem; color: var(--muted); }
@@ -152,3 +152,21 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 #review p { margin: 6px 0 12px; }
 #review textarea, #review input { margin-bottom: 8px; }
 #grants { overflow-wrap: anywhere; }
+
+.body-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.body-fields input { margin-top: 6px; text-align: center; font-variant-numeric: tabular-nums; }
+#bodyForm p { margin: 4px 0 16px; }
+#bodyStatus { min-height: 1.6em; color: var(--accent); }
+.body-history { display: grid; grid-template-columns: 1.42fr 1fr 1.12fr 1fr; align-items: center; text-align: right; gap: 2px; padding: 12px 4px; font-variant-numeric: tabular-nums; }
+.body-history span:first-child { text-align: left; }
+.body-head { border-bottom: 1px solid var(--line); }
+#bodyList { color: var(--muted); font-size: .875rem; }
+#bodyList button { width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); font-weight: 400; color: var(--ink); }
+#bodyList button span:first-child { color: var(--accent); }
+#bodyList [aria-current] { background: var(--soft); }
+#bodyList:not(:has(button)) { padding: 16px 4px; }
+@media (max-width: 370px) {
+  .body-head { font-size: .72rem; }
+  #bodyList button { font-size: .8rem; }
+  .body-fields label { font-size: .8rem; }
+}

@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/barbell-32.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261217-requests">
+  <link rel="stylesheet" href="styles.css?v=20261217-body">
   <script src="config.js?v=20261211-review" defer></script>
   <script src="model.js?v=20261211-review" defer></script>
   <script src="cloud-config.js" defer></script>
@@ -17,8 +17,9 @@
   <script src="review.js?v=20261211-review" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
-  <script src="cloud.js?v=20261217-requests" defer></script>
-  <script src="app.js?v=20261217-invite" defer></script>
+  <script src="measurements.js?v=20261217-body" defer></script>
+  <script src="cloud.js?v=20261217-body" defer></script>
+  <script src="app.js?v=20261217-body" defer></script>
 </head>
 <body>
   <main>
@@ -26,6 +27,7 @@
     <nav class="tabs" aria-label="メインメニュー">
       <button data-tab="record" class="active" aria-current="page">記録</button>
       <button data-tab="history">履歴</button>
+      <button data-tab="measurements">体組成</button>
       <button data-tab="settings">設定</button>
     </nav>
     <p id="warning" class="notice" role="alert" hidden></p>
@@ -52,6 +54,37 @@
         <div class="month-days" id="monthDays"></div>
       </div>
       <div id="historyList"></div>
+    </section>
+    <section id="measurements" hidden>
+      <div id="bodyGuest">
+        <p>体重・体脂肪率・筋肉量を自分のアカウントに記録できます。</p>
+        <button id="bodyLogin" class="primary">ログインして記録する</button>
+      </div>
+      <div id="bodyPanel" hidden>
+        <div class="datebar">
+          <button id="bodyPrev" aria-label="前の日">‹</button>
+          <label class="date-label" for="bodyDate"><span id="bodyDateLabel"></span><input id="bodyDate" type="date" min="1000-01-01" max="9999-12-31" aria-label="測定日"></label>
+          <button id="bodyNext" aria-label="次の日">›</button>
+          <button id="bodyToday" class="text-button">今日</button>
+        </div>
+        <form id="bodyForm" autocomplete="off">
+          <div class="body-fields">
+            <label>体重 <small>kg</small><input id="bodyWeight" inputmode="decimal" maxlength="8"></label>
+            <label>体脂肪率 <small>%</small><input id="bodyFat" inputmode="decimal" maxlength="8"></label>
+            <label>筋肉量 <small>kg</small><input id="bodyMuscle" inputmode="decimal" maxlength="8"></label>
+          </div>
+          <p class="muted">測った項目だけで保存できます。ChatGPTへの共有対象外です。</p>
+          <div class="row between">
+            <button id="bodySave" type="submit" class="primary">保存する</button>
+            <button id="bodyDelete" type="button" class="text-button danger" hidden>この日の記録を削除</button>
+          </div>
+        </form>
+        <p id="bodyStatus" role="status" class="muted"></p>
+        <div class="row between"><h2>測定履歴</h2><button id="bodyReload" class="text-button">更新</button></div>
+        <div class="body-history body-head muted" aria-hidden="true"><span>測定日</span><span>体重 kg</span><span>体脂肪率 %</span><span>筋肉量 kg</span></div>
+        <div id="bodyList"></div>
+        <button id="bodyMore" class="text-button" hidden>さらに表示</button>
+      </div>
     </section>
     <section id="settings" hidden>
       <details id="requests">

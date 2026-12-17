@@ -35,7 +35,7 @@ const TrainingCloud = (() => {
     return fetch(input, { ...init, signal: controller.signal }).finally(() => { clearTimeout(timer); init.signal?.removeEventListener('abort', abort); });
   };
 
-  function create({ config, model, read, apply, canApply, blocked }) {
+  function create({ config, model, read, apply, canApply, blocked, measurements }) {
     let client, engine, session, retryTimer, pullTimer, initialized = false, stopped = false, lastError = '', starting;
     let authBusy = false, sendAvailableAt = 0, codeTimer;
     const updateAuthButtons = () => {
@@ -70,12 +70,12 @@ const TrainingCloud = (() => {
       if (error || !data.session || data.session.user.id !== userId || !session || session.user.id !== userId || stopped || blocked()) throw Error('ログインを確認してください。');
       return timeoutFetch(config.url + path, {
         ...options,
-        headers: { apikey: config.publishableKey, Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' },
+        headers: { ...options?.headers, apikey: config.publishableKey, Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' },
       });
     }
     async function request(userId, path, options = {}) {
       const response = await authenticatedFetch(userId, '/rest/v1/' + path, options);
-      if (!response.ok) throw Error('Cloud request failed: ' + response.status);
+      if (!response.ok) throw Object.assign(Error('Cloud request failed: ' + response.status), { status: response.status });
       return response.json();
     }
     const requests = createFeatureRequests({ element, request });
@@ -154,6 +154,7 @@ const TrainingCloud = (() => {
       review.reset();
       invitations.reset();
       requests.setUser(null);
+      measurements?.setUser(null);
       element('review').hidden = true;
     }
     async function useSession(next) {
@@ -164,6 +165,7 @@ const TrainingCloud = (() => {
         engine.bind(next?.user.id || null);
         session = next;
         requests.setUser(blocked() ? null : next?.user.id || null);
+        measurements?.setUser(blocked() ? null : next?.user.id || null, request);
         element('cloudLoginForm').hidden = !!next;
         element('cloudCodeForm').hidden = !!next;
         element('cloudSignedIn').hidden = !next;

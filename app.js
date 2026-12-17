@@ -152,13 +152,14 @@ function renderRecord() {
 }
 
 function setTab(tab) {
-  for (const name of ['record', 'history', 'settings']) element(name).hidden = name !== tab;
+  for (const name of ['record', 'history', 'measurements', 'settings']) element(name).hidden = name !== tab;
   document.querySelectorAll('[data-tab]').forEach(button => {
     button.classList.toggle('active', button.dataset.tab === tab);
     if (button.dataset.tab === tab) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
   if (tab === 'history') renderHistory();
+  if (tab === 'measurements') void measurements.open();
   if (tab === 'settings') {
     renderMenus();
     void cloud?.showInvites();
@@ -521,8 +522,8 @@ element('exercises').addEventListener('toggle', event => {
   else if (openedExercise === name) openedExercise = null;
 }, true);
 element('date').onchange = event => changeDate(event.target.value);
-function bindDateArrow(button, offset) {
-  button.addEventListener('click', () => changeDate(model.shiftDate(state.date, offset)));
+function bindDateArrow(button, offset, move = step => changeDate(model.shiftDate(state.date, step))) {
+  button.addEventListener('click', () => move(offset));
   let start = null;
   // Cancel iOS's default tap gesture before it can become a double-tap zoom.
   button.addEventListener('touchstart', event => {
@@ -615,7 +616,9 @@ window.addEventListener('pageshow', event => {
 });
 persist(false);
 renderRecord();
+const measurements = createMeasurements({ element, model, displayDate, bindDateArrow });
 cloud = TrainingCloud.create({
+  measurements,
   config: TrainingCloudConfig,
   model,
   read: base => TrainingSync.itemsFromData(data, base, model, TrainingConfig.menus),
