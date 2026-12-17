@@ -81,6 +81,11 @@ test('database isolates accounts and requires revision checks for all writes', a
     for (const bad of [{}, { A: {}, B: {} }, { ...config.menus, A: { label: 'A', exercises: [['同名', 3], ['同名', 2]] } }]) await assert.rejects(save('menus', bad, 1), /Invalid training data/);
     assert.deepEqual(await workouts(), []);
     for (const bad of [{ ...record, date: '2026-02-30' }, { ...record, id: 'other' }, { ...record, exercises: [{ name: 'x' }] }]) await assert.rejects(save('record:test-record', bad, 3), /Invalid training data/);
+    const assisted = {...record,id:'assisted',exercises:[{name:'懸垂',bodyweight:true,assistKg:20,sets:[{w:'-12.5',r:'7'}]}]};
+    const preset = {B:{label:'B',exercises:[['懸垂',3,true,20]]},rotation:['B']};
+    assert.deepEqual((await save('menus',preset,1)).item.payload,preset);
+    assert.deepEqual((await save('record:assisted',assisted,0)).item.payload,assisted);
+    assert.deepEqual(await workouts(),[{date:record.date,menu:'A',exercise:'懸垂',bodyweight:true,set:1,kg:-12.5,reps:7}]);
     await db.exec('reset role; set role anon;');
     await assert.rejects(db.query('select * from public.training_items'), /permission denied/);
     await assert.rejects(save('menus', config.menus, 0), /permission denied/);

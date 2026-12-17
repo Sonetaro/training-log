@@ -57,9 +57,7 @@ function persist(syncHistory = true) {
 }
 
 function setText(exercise, set) {
-  const bodyweight = model.isBodyweight(exercise);
-  const weight = bodyweight && Number(set.w || 0) === 0 ? '自重' : (bodyweight && Number(set.w) > 0 ? '+' : '') + set.w + ' kg';
-  return weight + ' × ' + set.r + '回';
+  return model.weightText(exercise, set) + ' × ' + set.r + '回';
 }
 
 function timeText(set) {
@@ -103,9 +101,14 @@ function setRow(exercise, i, j) {
   const label = escapeHTML(model.displayName(exercise.name)) + ' ' + (j + 1);
   const bodyweight = model.isBodyweight(exercise);
   const previousWeight = exercise.sets[j - 1]?.w;
-  return `<div class="set-entry"><div class="setgrid"><span>${j + 1}</span>
+  const assist = model.assisted(exercise, set);
+  const magnitude = assist && set.w !== '' ? Math.abs(Number(set.w)) : set.w;
+  const hint = assist ? exercise.assistKg || 'kg' : bodyweight ? '自重' : 'kg';
+  const weightField = `<input type="number" inputmode="decimal" step="any" min="0" aria-label="${label} 重量" data-exercise="${i}" data-set="${j}" data-field="w" placeholder="${hint}" value="${escapeHTML(magnitude)}">`;
+  const switchMode = `<button data-load="${i},${j}" aria-label="${label} 補助モード" aria-pressed="${assist}" title="加重と補助を切り替え">${assist ? '補助' : '加重'}</button>`;
+  return `<div class="set-entry"><div class="setgrid${bodyweight ? ' body-load' : ''}"><span>${j + 1}</span>
     <button class="repeat-weight" data-repeat="${i},${j}" aria-label="${label} 前のセットの重量をコピー" title="前の重量をコピー" ${model.numeric(previousWeight) ? '' : 'disabled'}>↑</button>
-    <input type="number" inputmode="decimal" step="any" ${bodyweight ? '' : 'min="0"'} aria-label="${label} 重量" data-exercise="${i}" data-set="${j}" data-field="w" placeholder="${bodyweight ? '自重' : 'kg'}" value="${escapeHTML(set.w)}">
+    ${bodyweight ? '<div class="load-entry">' + switchMode + weightField + '</div>' : weightField}
     <input type="number" inputmode="numeric" min="1" step="1" aria-label="${label} 回数" data-exercise="${i}" data-set="${j}" data-field="r" placeholder="回" value="${escapeHTML(set.r)}">
     <button class="remove" aria-label="${label} セット削除" data-remove="${i},${j}" ${j >= exercise.sets.length ? 'disabled' : ''}>×</button></div>
     <span class="set-time" id="time-${i}-${j}">${setInfo(exercise,set)}</span></div>`;
@@ -127,7 +130,7 @@ function renderExercises() {
     return `<details class="exercise" data-exercise="${i}" ${openedExercise === exercise.name ? 'open' : ''}>
       <summary><h3 class="exercise-title">${escapeHTML(model.displayName(exercise.name))}</h3><span class="exercise-summary" id="summary-${i}">${escapeHTML(exerciseSummary(exercise))}</span></summary>
       <div class="exercise-content"><p class="previous">${previous}</p>
-      <div class="setgrid set-heading"><span>組</span><span></span><span>${model.isBodyweight(exercise) ? '加重 kg' : '重量 kg'}</span><span>回数</span><span></span></div>
+      <div class="setgrid set-heading${model.isBodyweight(exercise) ? ' body-load' : ''}"><span>組</span><span></span><span>重量 kg</span><span>回数</span><span></span></div>
       <div id="rows-${i}">${rows}</div>
       <details class="exercise-options"><summary>種目の設定</summary><label class="checkbox"><input type="checkbox" data-bodyweight="${i}" ${model.isBodyweight(exercise) ? 'checked' : ''}>自重種目（重量なしで記録）</label>
       <button class="text-button danger" data-delete-exercise="${i}">種目を削除</button></details></div></details>`;
@@ -229,14 +232,24 @@ function renderHistory() {
 function openPicker() {
   element('suggestions').innerHTML = model.recommendations(data.history, state, data.menus).map(item => '<button data-select-exercise="' + escapeHTML(item.name) + '"><span>' + escapeHTML(item.name) + '</span><small>' + (item.frequency ? item.frequency + '回の記録' : '未記録') + '</small></button>').join('');
   element('customExerciseForm').reset();
+  showAssistance(element('customAssist'), false);
   element('picker').showModal();
 }
 
-function addExercise(name, bodyweight) {
+function showAssistance(input, visible) {
+  input.disabled = input.parentElement.hidden = !visible;
+  if (!visible) input.value = '';
+}
+
+element('customBodyweight').onchange = event => showAssistance(element('customAssist'), event.target.checked);
+
+function addExercise(name, bodyweight, assistance) {
   name = name.trim();
   if (!name || state.exercises.some(exercise => exercise.name === name)) { alert('種目名が空欄か、同じ種目がすでにあります。'); return; }
   const preset = model.menuIds(data.menus).flatMap(id => data.menus[id].exercises).find(item => item[0] === name);
-  state.exercises.push({ name, bodyweight: bodyweight ?? preset?.[2] ?? model.isBodyweight({ name }), sets: [model.blankSet()] });
+  const assistKg = bodyweight === undefined ? preset?.[3] : Number(assistance);
+  bodyweight ??= preset?.[2] ?? model.isBodyweight({ name });
+  state.exercises.push({ name, bodyweight, ...(bodyweight && model.validAssist(assistKg) ? {assistKg} : {}), sets: [model.blankSet()] });
   openedExercise = name;
   persist();
   renderExercises();
@@ -297,8 +310,9 @@ function renderMenus() {
     return (
     '<section class="menu-group"><div class="row between"><label for="menu-label-' + mode + '">メニュー名</label><button type="button" class="text-button danger" data-drop-menu="' + mode + '"' + (ids.length === 1 ? ' disabled' : '') + '>メニューを削除</button></div><input id="menu-label-' + mode + '" data-menu-mode="' + mode + '" data-menu-field="label" value="' + escapeHTML(menu.label) + '" maxlength="80" required>' +
     '<div class="menu-heading"><span>種目</span><span>セット数</span><span></span></div>' +
-    menu.exercises.map(([name, count, bodyweight], index) =>
-      '<div class="menu-exercise"><div class="menu-fields"><input aria-label="' + label + ' ' + (index + 1) + ' 種目名" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="name" value="' + escapeHTML(name) + '" maxlength="80" required><input type="number" inputmode="numeric" aria-label="' + label + ' ' + (index + 1) + ' セット数" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="count" value="' + escapeHTML(count) + '" min="1" max="30" step="1" required><button type="button" class="remove" data-menu-remove="' + mode + ',' + index + '" aria-label="' + label + ' ' + (index + 1) + ' 種目を削除">×</button></div><label class="checkbox"><input type="checkbox" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="bodyweight"' + ((bodyweight ?? model.isBodyweight({ name })) ? ' checked' : '') + '>自重</label></div>'
+    menu.exercises.map(([name, count, bodyweight, assistKg], index) =>
+      '<div class="menu-exercise"><div class="menu-fields"><input aria-label="' + label + ' ' + (index + 1) + ' 種目名" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="name" value="' + escapeHTML(name) + '" maxlength="80" required><input type="number" inputmode="numeric" aria-label="' + label + ' ' + (index + 1) + ' セット数" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="count" value="' + escapeHTML(count) + '" min="1" max="30" step="1" required><button type="button" class="remove" data-menu-remove="' + mode + ',' + index + '" aria-label="' + label + ' ' + (index + 1) + ' 種目を削除">×</button></div><div class="load-options"><label class="checkbox"><input type="checkbox" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="bodyweight"' + ((bodyweight ?? model.isBodyweight({ name })) ? ' checked' : '') + '>自重</label>' +
+      '<label' + ((bodyweight ?? model.isBodyweight({ name })) ? '' : ' hidden') + '>補助 kg<input type="number" inputmode="decimal" min="0" max="999.99" step="any" placeholder="なし" aria-label="' + label + ' ' + (index + 1) + ' 補助 kg" data-menu-mode="' + mode + '" data-menu-index="' + index + '" data-menu-field="assist" value="' + escapeHTML(assistKg) + '"' + ((bodyweight ?? model.isBodyweight({ name })) ? '' : ' disabled') + '></label></div></div>'
     ).join('') + '<button type="button" class="text-button" data-menu-add="' + mode + '"' + (menu.exercises.length >= 30 ? ' disabled' : '') + '>＋ 種目を追加</button></section>'
     );
   }).join('');
@@ -319,7 +333,16 @@ element('menuSettings').addEventListener('input', event => {
       exercise[0] = input.value;
     }
     if (field.menuField === 'count') exercise[1] = input.value === '' ? '' : Number(input.value);
-    if (field.menuField === 'bodyweight') exercise[2] = input.checked;
+    if (field.menuField === 'bodyweight') {
+      exercise[2] = input.checked;
+      if (!input.checked) exercise.length = 3;
+      showAssistance(input.closest('.load-options').querySelector('[data-menu-field="assist"]'), input.checked);
+    }
+    if (field.menuField === 'assist') {
+      exercise[2] = true;
+      if (Number(input.value) === 0) exercise.length = 3;
+      else exercise[3] = Number(input.value);
+    }
   }
   markMenuDirty();
 });
@@ -448,12 +471,26 @@ document.addEventListener('click', event => {
     openedExercise = null;
     persist(false); renderRecord();
   }
+  if (action.load) {
+    const group = button.closest('.load-entry');
+    const input = group.querySelector('input');
+    const assist = button.getAttribute('aria-pressed') !== 'true';
+    setLoadMode(button, assist);
+    if (model.numeric(input.value)) input.dispatchEvent(new Event('input', { bubbles: true }));
+    else {
+      const exercise = state.exercises[Number(input.dataset.exercise)];
+      input.placeholder = assist ? (group.closest('.set-entry').querySelector('[data-field="r"]').value ? 'kg' : exercise.assistKg || 'kg') : '自重';
+      input.focus();
+    }
+  }
   if (action.repeat) {
     const [i, j] = action.repeat.split(',').map(Number);
     const weight = state.exercises[i].sets[j - 1]?.w;
     if (model.numeric(weight)) {
       const input = element('rows-' + i).querySelector('[data-set="' + j + '"][data-field="w"]');
-      input.value = weight;
+      const switchMode = input.closest('.load-entry')?.querySelector('button');
+      if (switchMode) setLoadMode(switchMode, Number(weight) < 0);
+      input.value = switchMode ? Math.abs(Number(weight)) : weight;
       input.dispatchEvent(new Event('input', {bubbles: true}));
     }
   }
@@ -482,6 +519,11 @@ document.addEventListener('click', event => {
   }
 });
 
+function setLoadMode(button, assist) {
+  button.setAttribute('aria-pressed', String(assist));
+  button.textContent = assist ? '補助' : '加重';
+}
+
 element('exercises').addEventListener('input', event => {
   const input = event.target, field = input.dataset;
   if (!field.field) return;
@@ -492,10 +534,25 @@ element('exercises').addEventListener('input', event => {
   }
   input.setAttribute('aria-invalid', !input.validity.valid);
   const exerciseIndex = Number(field.exercise), setIndex = Number(field.set);
-  model.updateSet(state, exerciseIndex, setIndex, field.field, input.value);
-  persist(); updateSummary();
-  element('summary-' + exerciseIndex).textContent = exerciseSummary(state.exercises[exerciseIndex]);
   const exercise = state.exercises[exerciseIndex];
+  const entry = input.closest('.set-entry');
+  const mode = entry.querySelector('[data-load]');
+  const weight = entry.querySelector('[data-field="w"]');
+  if (mode && field.field === 'w' && Number(input.value) < 0) {
+    setLoadMode(mode, true);
+    input.value = Math.abs(Number(input.value));
+    input.setAttribute('aria-invalid', 'false');
+  }
+  const assist = mode?.getAttribute('aria-pressed') === 'true';
+  const value = field.field === 'w' && assist && Number(input.value) > 0 ? '-' + input.value : input.value;
+  model.updateSet(state, exerciseIndex, setIndex, field.field, value, undefined, assist);
+  const current = exercise.sets[setIndex];
+  if (mode) {
+    if (field.field === 'r' && weight.value === '' && current.w !== '') weight.value = Math.abs(Number(current.w));
+    weight.placeholder = assist ? (!model.entered(current) && exercise.assistKg || 'kg') : '自重';
+  }
+  persist(); updateSummary();
+  element('summary-' + exerciseIndex).textContent = exerciseSummary(exercise);
   const rows = element('rows-' + exerciseIndex);
   const count = visibleSetCount(exercise);
   if (rows.children.length < count) rows.insertAdjacentHTML('beforeend', setRow(exercise, exerciseIndex, count - 1));
@@ -508,7 +565,13 @@ element('exercises').addEventListener('input', event => {
 element('exercises').addEventListener('change', event => {
   if (event.target.dataset.bodyweight !== undefined) {
     const exercise = state.exercises[Number(event.target.dataset.bodyweight)];
+    if (!event.target.checked && exercise.sets.some(set => Number(set.w) < 0)) {
+      event.target.checked = true;
+      alert('補助重量を入力したセットがあります。先に補助重量を変更してください。');
+      return;
+    }
     exercise.bodyweight = event.target.checked;
+    if (!exercise.bodyweight) delete exercise.assistKg;
     exercise.sets.forEach(set => {
       if (model.validSet(exercise, set) && !set.recordedAt) set.recordedAt = new Date().toISOString();
     });
@@ -549,7 +612,7 @@ function bindDateArrow(button, offset, move = step => changeDate(model.shiftDate
 bindDateArrow(element('prevDate'), -1);
 bindDateArrow(element('nextDate'), 1);
 element('today').onclick = () => changeDate(model.dateKey());
-element('customExerciseForm').onsubmit = event => { event.preventDefault(); addExercise(element('exerciseName').value, element('customBodyweight').checked); };
+element('customExerciseForm').onsubmit = event => { event.preventDefault(); addExercise(element('exerciseName').value, element('customBodyweight').checked, element('customAssist').value); };
 element('addExercise').onclick = openPicker;
 element('closePicker').onclick = () => element('picker').close();
 window.addEventListener('storage', event => {

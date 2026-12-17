@@ -130,12 +130,12 @@ const TrainingCloud = (() => {
         if (key === 'menus') {
           const order = model.rotationOf(payload).map(id => payload[id]?.label || id).join(' → ');
           const menus = model.menuIds(payload).map(id => payload[id].label + '\n' +
-            payload[id].exercises.map(([name, count]) => name + ' ' + count + 'セット').join('\n'));
+            payload[id].exercises.map(([name, count, , assist]) => name + ' ' + count + 'セット' + (assist ? ' 補助' + assist + ' kg' : '')).join('\n'));
           return [order, ...menus].join('\n\n');
         }
         return payload.date + ' · ' + model.recordLabel(payload) + '\n' + payload.exercises.map(exercise =>
           exercise.name + '\n' + exercise.sets.filter(model.entered).map(set =>
-            (set.w === '' ? '自重 / 未入力' : set.w + ' kg') + ' × ' + set.r + '回').join(' / ')).join('\n');
+            (set.w === '' && !model.isBodyweight(exercise) ? '未入力' : model.weightText(exercise, set)) + ' × ' + set.r + '回').join(' / ')).join('\n');
       }
       element('localConflict').textContent = describe(local);
       element('remoteConflict').textContent = describe(TrainingSync.valueOf(remote));

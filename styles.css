@@ -105,16 +105,27 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 .menu-fields input[type=number] { text-align: center; }
 .menu-fields .remove { padding: 6px; border-color: transparent; color: var(--muted); }
 .menu-exercise { margin-bottom: 16px; }
-.menu-exercise .checkbox { margin: 6px 0 0; color: var(--muted); font-size: .8125rem; }
+.load-options { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; margin-top: 4px; }
+.load-options label { display: flex; align-items: center; margin: 0; gap: 6px; min-height: 36px; color: var(--muted); font-size: .8125rem; }
+.load-options input[type=number] { width: 84px; padding: 6px 8px; min-height: 40px; text-align: center; }
+.load-entry { display: flex; align-items: stretch; min-width: 0; border: 1px solid #bdc7bf; border-radius: 5px; }
+.load-entry input { min-width: 0; border: 0; padding-inline: 2px; }
+.load-entry button { flex: none; padding: 0 6px; color: var(--muted); font-size: .75rem; border: 0; border-right: 1px solid var(--line); border-radius: 4px 0 0 4px; touch-action: manipulation; }
+.load-entry button[aria-pressed=true] { color: var(--accent); background: var(--soft); }
+.setgrid.body-load { grid-template-columns: 24px 36px minmax(112px, 1.5fr) minmax(48px, 1fr) 38px; }
+@media (max-width: 370px) {
+  .setgrid.body-load { grid-template-columns: 18px 30px minmax(102px, 1.5fr) minmax(44px, 1fr) 30px; gap: 4px; }
+}
+.load-entry input[aria-invalid=true] { box-shadow: inset 0 0 0 1px #a02d2d; }
 #menuStatus { min-height: 24px; }
 @media (max-width: 480px) { .menu-heading, .menu-fields { grid-template-columns: minmax(0, 1fr) 64px 36px; gap: 5px; } }
 
 .sync-status { font-size: .75rem; font-weight: 400; text-align: right; max-width: 48%; }
 #cloudLoginForm button, #cloudCodeForm button { margin-top: 16px; }
-#invitations, #requests { margin-bottom: 20px; border-bottom: 1px solid var(--line); }
-#invitations summary, #requests summary { color: var(--accent); font-weight: 550; padding: 12px 0; }
-#invitations summary::after, #requests summary::after { content: "＋"; float: right; }
-#invitations[open] > summary::after, #inviteAccess[open] > summary::after, #requests[open] > summary::after { content: "−"; }
+#invitations, #requests, #trainingMenus { margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+#invitations summary, #requests summary, #trainingMenus > summary { color: var(--accent); font-weight: 550; padding: 12px 0; }
+#invitations summary::after, #requests summary::after, #trainingMenus > summary::after { content: "＋"; float: right; }
+#invitations[open] > summary::after, #inviteAccess[open] > summary::after, #requests[open] > summary::after, #trainingMenus[open] > summary::after { content: "−"; }
 #requestPanel { padding-bottom: 12px; }
 #requestHelp { margin: 2px 0 12px; }
 #requestList article { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }

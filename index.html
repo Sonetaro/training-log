@@ -9,17 +9,17 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/barbell-32.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261217-sharing">
+  <link rel="stylesheet" href="styles.css?v=20261217-assist">
   <script src="config.js?v=20261211-review" defer></script>
-  <script src="model.js?v=20261211-review" defer></script>
+  <script src="model.js?v=20261217-assist" defer></script>
   <script src="cloud-config.js" defer></script>
-  <script src="sync.js?v=20261211-review" defer></script>
-  <script src="review.js?v=20261217-sharing" defer></script>
+  <script src="sync.js?v=20261217-assist" defer></script>
+  <script src="review.js?v=20261217-assist" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
-  <script src="cloud.js?v=20261217-body" defer></script>
-  <script src="app.js?v=20261217-body" defer></script>
+  <script src="cloud.js?v=20261217-assist" defer></script>
+  <script src="app.js?v=20261217-assist" defer></script>
 </head>
 <body>
   <main>
@@ -126,7 +126,8 @@
         <p id="inviteMessage" class="muted" role="status"></p>
       </details>
       <p id="inviteError" class="muted" role="status" hidden>招待権限を確認できませんでした。<button id="retryInvites" class="text-button">再試行</button></p>
-      <h2>トレーニングメニュー</h2>
+      <details id="trainingMenus">
+      <summary>トレーニングメニュー</summary>
       <p class="muted">新しい記録と未入力の下書きに反映します。入力済みの記録はそのまま残ります。</p>
       <form id="menuForm">
         <h3>ローテーション</h3>
@@ -138,6 +139,7 @@
         <div class="row wrap"><button class="primary" type="submit">メニューを保存</button><button type="button" id="resetMenus" class="text-button">初期メニューに戻す</button></div>
         <p id="menuStatus" class="muted" role="status"></p>
       </form>
+      </details>
     </section>
   </main>
   <dialog id="cloudDialog" aria-labelledby="cloudTitle">
@@ -198,7 +200,10 @@
     <div class="row between"><h2 id="pickerTitle">種目を追加</h2><button id="closePicker" aria-label="種目選択を閉じる">閉じる</button></div>
     <p class="muted">メニューと、選択日より前の記録回数をもとに表示します。</p>
     <div id="suggestions"></div>
-    <form id="customExerciseForm"><label for="exerciseName">その他の種目</label><input id="exerciseName" maxlength="80" placeholder="種目名" required><label class="checkbox"><input id="customBodyweight" type="checkbox">自重種目（重量なしで記録）</label><button class="primary" type="submit">追加</button></form>
+    <form id="customExerciseForm"><label for="exerciseName">その他の種目</label><input id="exerciseName" maxlength="80" placeholder="種目名" required><div class="load-options">
+      <label class="checkbox"><input id="customBodyweight" type="checkbox">自重</label>
+      <label hidden>補助 kg<input id="customAssist" type="number" inputmode="decimal" min="0" max="999.99" step="any" placeholder="なし" disabled></label>
+    </div><button class="primary" type="submit">追加</button></form>
   </dialog>
 </body>
 </html>

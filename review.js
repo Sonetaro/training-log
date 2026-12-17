@@ -14,7 +14,9 @@ const TrainingReview = (() => {
       const day = row.date + (row.menu ? ' ' + row.menu : '');
       if (previous !== day) lines.push('', day);
       previous = day;
-      const weight = row.bodyweight ? '自重' + (row.kg ? ' ' + (row.kg > 0 ? '+' : '') + row.kg + 'kg' : '') : row.kg + 'kg';
+      const assist = row.assistance_kg ?? (row.bodyweight && row.kg < 0 ? -row.kg : 0);
+      const weight = assist ? '補助' + assist + 'kg' :
+        row.bodyweight ? '自重' + (row.kg ? ' +' + row.kg + 'kg' : '') : row.kg + 'kg';
       const time = row.time ? '  ' + new Date(row.time).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tokyo' }) : '';
       lines.push(row.exercise + ' ' + row.set + '組目  ' + weight + ' × ' + row.reps + '回' + time);
     }

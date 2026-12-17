@@ -21,6 +21,15 @@ const TrainingModel = (() => {
   const isBodyweight = exercise => exercise.bodyweight ?? bodyweightNames.includes(exercise.name);
   const entered = set => set.w !== '' || set.r !== '' || set.done;
   const numeric = value => (typeof value === 'number' || typeof value === 'string' && value.trim() !== '') && Number.isFinite(Number(value));
+  // Bodyweight w is signed in storage. The editor always shows the magnitude.
+  const validAssist = kg => typeof kg === 'number' && Number.isFinite(kg) && kg > 0 && kg < 1000;
+  const assisted = (exercise, set) => isBodyweight(exercise) && (Number(set.w) < 0 ||
+    (set.w === '' && set.r === '' && validAssist(exercise.assistKg)));
+  const weightText = (exercise, set) => {
+    if (!isBodyweight(exercise)) return set.w + ' kg';
+    if (Number(set.w) < 0) return '補助' + Math.abs(Number(set.w)) + ' kg';
+    return Number(set.w) > 0 ? '+' + set.w + ' kg' : '自重';
+  };
   const validSet = (exercise, set) => {
     if (!set || !numeric(set.r) || !Number.isInteger(Number(set.r)) || Number(set.r) <= 0) return false;
     if (set.w === '') return isBodyweight(exercise);
@@ -86,8 +95,9 @@ const TrainingModel = (() => {
       ...(cycleStep === undefined ? {} : {cycleStep}),
       ...(menus.rotation ? {rotation: [...rotation]} : {}),
       bw: '', intensity: '', mood: '', note: '',
-      exercises: menu.exercises.map(([name, count, bodyweight]) => ({
+      exercises: menu.exercises.map(([name, count, bodyweight, assistKg]) => ({
         name, bodyweight: bodyweight ?? bodyweightNames.includes(name),
+        ...(bodyweight && validAssist(assistKg) ? { assistKg } : {}),
         sets: Array.from({ length: count }, blankSet),
       })),
     };
@@ -105,7 +115,8 @@ const TrainingModel = (() => {
       return menu && typeof menu.label === 'string' && menu.label.trim().length > 0 && menu.label.length <= 80 &&
         Array.isArray(menu.exercises) && menu.exercises.length > 0 && menu.exercises.length <= 30 &&
         menu.exercises.every(item => Array.isArray(item) && typeof item[0] === 'string' && item[0].trim().length > 0 && item[0].length <= 80 &&
-          Number.isInteger(item[1]) && item[1] >= 1 && item[1] <= 30 && (item[2] === undefined || typeof item[2] === 'boolean')) &&
+          Number.isInteger(item[1]) && item[1] >= 1 && item[1] <= 30 && (item[2] === undefined || typeof item[2] === 'boolean') &&
+          item.length <= 4 && (item[3] === undefined || (item[2] === true && validAssist(item[3])))) &&
         new Set(menu.exercises.map(([name]) => name.trim())).size === menu.exercises.length;
     });
   };
@@ -158,13 +169,16 @@ const TrainingModel = (() => {
     return (configuration.menus[record.mode] || menus[record.mode])?.label || record.mode;
   };
 
-  const updateSet = (record, exerciseIndex, setIndex, field, value, now = new Date().toISOString()) => {
+  const updateSet = (record, exerciseIndex, setIndex, field, value, now = new Date().toISOString(), usePreset = true) => {
     if (!['w', 'r'].includes(field) || !Number.isInteger(setIndex) || setIndex < 0) return;
     const exercise = record.exercises[exerciseIndex];
     if (!exercise) return;
     while (exercise.sets.length <= setIndex) exercise.sets.push(blankSet());
     if (String(exercise.sets[setIndex][field]) === String(value)) return;
-    exercise.sets[setIndex] = { ...exercise.sets[setIndex], [field]: value, done: false };
+    const prior = exercise.sets[setIndex];
+    // Don't prefill blank drafts. Materialize the preset once when reps are entered.
+    const preset = field === 'r' && usePreset && value !== '' && !entered(prior) && assisted(exercise, prior);
+    exercise.sets[setIndex] = { ...prior, ...(preset ? { w: String(-exercise.assistKg) } : {}), [field]: value, done: false };
     const set = exercise.sets[setIndex];
     if (validSet(exercise, set)) set.recordedAt = now;
     else delete set.recordedAt;
@@ -204,7 +218,9 @@ const TrainingModel = (() => {
       Number.isInteger(record.cycleStep) && rotationOf(record)[record.cycleStep] === record.mode;
   };
   const isRecord = record => !!record && typeof record.id === 'string' && validDate(record.date) && validPosition(record) &&
-    Array.isArray(record.exercises) && record.exercises.every(exercise => exercise && typeof exercise.name === 'string' && typeof (exercise.bodyweight ?? false) === 'boolean' && Array.isArray(exercise.sets) && exercise.sets.every(set => set && (set.w === '' || numeric(set.w)) && (set.r === '' || numeric(set.r))));
+    Array.isArray(record.exercises) && record.exercises.every(exercise => exercise && typeof exercise.name === 'string' && typeof (exercise.bodyweight ?? false) === 'boolean' &&
+      (exercise.assistKg === undefined || (exercise.bodyweight === true && validAssist(exercise.assistKg))) &&
+      Array.isArray(exercise.sets) && exercise.sets.every(set => set && (set.w === '' || numeric(set.w)) && (set.r === '' || numeric(set.r))));
   const empty = () => ({ version: 2, history: [], drafts: {}, currentId: null, bodyLogs: {}, profile: { height: '', age: '', sex: '' }, timers: {} });
   const migrate = (history, draft) => {
     const data = empty();
@@ -227,7 +243,7 @@ const TrainingModel = (() => {
     }
     return Object.values(data.timers).every(timer => Number.isFinite(timer.elapsedMs) && timer.elapsedMs >= 0 && (timer.startedAt === null || Number.isFinite(timer.startedAt) && timer.startedAt >= 0));
   };
-  return { menuIds, rotationOf, maxMenus, maxSteps, displayName, templates, blankSet, uid, clone, dateKey, validDate, shiftDate, isBodyweight, entered, numeric, validSet, volume, countSets, syncRecord, sortHistory, previous, recommendations, fresh, nextCycleStep, validMenus, applyMenus, upgradeMenus, recordLabel, updateSet, elapsedMs, stopTimer, startTimer, formatTime, bodyMetrics, isRecord, empty, migrate, validateData };
+  return { validAssist, assisted, weightText, menuIds, rotationOf, maxMenus, maxSteps, displayName, templates, blankSet, uid, clone, dateKey, validDate, shiftDate, isBodyweight, entered, numeric, validSet, volume, countSets, syncRecord, sortHistory, previous, recommendations, fresh, nextCycleStep, validMenus, applyMenus, upgradeMenus, recordLabel, updateSet, elapsedMs, stopTimer, startTimer, formatTime, bodyMetrics, isRecord, empty, migrate, validateData };
 })();
 
 if (typeof module !== 'undefined') module.exports = TrainingModel;

@@ -17,6 +17,7 @@ const TrainingSync = (() => {
     exercises: record.exercises.map(exercise => ({
       name: exercise.name,
       bodyweight: model.isBodyweight(exercise),
+      ...(exercise.assistKg === undefined ? {} : { assistKg: exercise.assistKg }),
       sets: exercise.sets.map(set => ({ w: set.w, r: set.r, ...(set.recordedAt ? { recordedAt: set.recordedAt } : {}) })),
     })),
   });

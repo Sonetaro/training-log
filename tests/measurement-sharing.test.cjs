@@ -119,6 +119,10 @@ test('MCP isolates body queries from workouts and only returns approved fields',
   answer={data:[]};
   assert.deepEqual(JSON.parse((await tools.read_my_workouts.fn(dates)).content[0].text),{...dates,sets:[]});
   assert.equal(call.name,'read_my_workouts');
+  answer={data:[{bodyweight:true,kg:-20,reps:8},{bodyweight:true,kg:5,reps:6},{bodyweight:false,kg:40,reps:10}]};
+  assert.deepEqual(JSON.parse((await tools.read_my_workouts.fn(dates)).content[0].text).sets,[
+    {bodyweight:true,assistance_kg:20,reps:8},{bodyweight:true,kg:5,reps:6},{bodyweight:false,kg:40,reps:10}
+  ]);
 });
 
 test('the connected user can explicitly opt in and stop sharing without revoking workouts',async () => {
