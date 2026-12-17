@@ -35,8 +35,9 @@ const TrainingCloud = (() => {
     return fetch(input, { ...init, signal: controller.signal }).finally(() => { clearTimeout(timer); init.signal?.removeEventListener('abort', abort); });
   };
 
-  function create({ config, model, read, apply, canApply, blocked, measurements }) {
+  function create({ config, model, read, apply, canApply, blocked, measurements, imports }) {
     let client, engine, session, retryTimer, pullTimer, initialized = false, stopped = false, lastError = '', starting;
+    let syncStatus;
     let authBusy = false, sendAvailableAt = 0, codeTimer;
     const updateAuthButtons = () => {
       const seconds = Math.max(0, Math.ceil((sendAvailableAt - Date.now()) / 1000));
@@ -53,7 +54,9 @@ const TrainingCloud = (() => {
       updateAuthButtons();
     };
     const setStatus = (status, error) => {
+      syncStatus = status;
       element('cloudAction').textContent = messages[status] || status;
+      if (status === 'synced') imports?.refresh(engine?.meta.base);
       if (['syncing', 'synced', 'conflict'].includes(status)) lastError = '';
       if (error) lastError = 'クラウドへ接続できません。端末の記録を残して再試行します。';
       element('cloudMessage').textContent = lastError || (status === 'synced' ? '記録とメニューを同期しました。' : messages[status] || status);
@@ -155,6 +158,7 @@ const TrainingCloud = (() => {
       invitations.reset();
       requests.setUser(null);
       measurements?.setUser(null);
+      imports?.setUser(null);
       element('review').hidden = true;
     }
     async function useSession(next) {
@@ -166,6 +170,11 @@ const TrainingCloud = (() => {
         session = next;
         requests.setUser(blocked() ? null : next?.user.id || null);
         measurements?.setUser(blocked() ? null : next?.user.id || null, request);
+        imports?.setUser(blocked() ? null : next?.user.id || null, request, async () => {
+          await sync();
+          if (blocked() || stopped || !session || syncStatus !== 'synced' || engine.pending().length) return null;
+          return engine.meta.base;
+        });
         element('cloudLoginForm').hidden = !!next;
         element('cloudCodeForm').hidden = !!next;
         element('cloudSignedIn').hidden = !next;

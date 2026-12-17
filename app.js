@@ -653,7 +653,7 @@ function applyCloudItem(row) {
   }
   let nextState = updated.drafts[state.id];
   if (!nextState) nextState = model.fresh(updated.history, state.date, state.mode, updated.menus);
-  if (!row.deleted && row.item_key.startsWith('record:') &&
+  if (!row.deleted && row.item_key.startsWith('record:') && !row.item_key.startsWith('record:csv:') &&
       !nextState.exercises.some(exercise => exercise.sets.some(model.entered))) {
     if (row.payload.date === state.date && (!state.manualMode || row.payload.mode === state.mode)) {
       nextState = updated.drafts[row.payload.id];
@@ -680,7 +680,9 @@ window.addEventListener('pageshow', event => {
 persist(false);
 renderRecord();
 const measurements = createMeasurements({ element, model, displayDate, bindDateArrow });
+const imports = createCSVImport({ element, escapeHTML });
 cloud = TrainingCloud.create({
+  imports,
   measurements,
   config: TrainingCloudConfig,
   model,

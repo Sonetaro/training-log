@@ -122,10 +122,10 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 
 .sync-status { font-size: .75rem; font-weight: 400; text-align: right; max-width: 48%; }
 #cloudLoginForm button, #cloudCodeForm button { margin-top: 16px; }
-#invitations, #requests, #trainingMenus { margin-bottom: 20px; border-bottom: 1px solid var(--line); }
-#invitations summary, #requests summary, #trainingMenus > summary { color: var(--accent); font-weight: 550; padding: 12px 0; }
-#invitations summary::after, #requests summary::after, #trainingMenus > summary::after { content: "＋"; float: right; }
-#invitations[open] > summary::after, #inviteAccess[open] > summary::after, #requests[open] > summary::after, #trainingMenus[open] > summary::after { content: "−"; }
+#invitations, #requests, #csvImport, #trainingMenus { margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+#invitations summary, #requests summary, #csvImport > summary, #trainingMenus > summary { color: var(--accent); font-weight: 550; padding: 12px 0; }
+#invitations summary::after, #requests summary::after, #csvImport > summary::after, #trainingMenus > summary::after { content: "＋"; float: right; }
+#invitations[open] > summary::after, #inviteAccess[open] > summary::after, #requests[open] > summary::after, #csvImport[open] > summary::after, #trainingMenus[open] > summary::after { content: "−"; }
 #requestPanel { padding-bottom: 12px; }
 #requestHelp { margin: 2px 0 12px; }
 #requestList article { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
@@ -158,6 +158,21 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 #addMenu { margin-bottom: 16px; }
 #dayMenus button { max-width: 100%; overflow-wrap: anywhere; }
 
+#csvImport { padding-bottom: 8px; }
+#csvImport a, #csvPaste summary { color: var(--accent); font-size: .875rem; }
+#csvPaste summary { padding: 10px 0; }
+#csvFile { padding: 8px 4px; border: 0; overflow: hidden; }
+#csvStatus, #csvReason, #csvEditError { font-size: .875rem; overflow-wrap: anywhere; }
+#csvEditError, .csv-issue { color: #924416; }
+#csvRows h4 { font-size: .875rem; margin: 16px 0 4px; }
+#csvRows article, #csvUndoList article { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#csvRows label { flex: 1; min-width: 0; margin: 0; min-height: 44px; }
+#csvRows input, #csvRows button, #csvUndoList button { flex: none; }
+#csvRows small { display: block; margin-left: 26px; }
+#csvBatches { margin: 20px 0 8px; }
+#csvSave { margin-bottom: 12px; }
+.csv-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 10px; }
+#csvEdit input, #csvEdit select { display: block; margin-top: 4px; }
 #review, #connections { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 #review summary, #review a { cursor: pointer; color: var(--accent); font-size: .875rem; padding-block: 10px; }
 #review p { margin: 6px 0 12px; }

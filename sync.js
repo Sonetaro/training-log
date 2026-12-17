@@ -71,8 +71,10 @@ const TrainingSync = (() => {
     }
     reconcile(row) {
       const key = row.item_key;
-      const local = this.read(this.meta.base)[key] ?? null;
       const base = this.meta.base[key];
+      // Unchanged revisions are common when polling large imported histories.
+      if (base && base.revision === row.revision && same(base, row)) return;
+      const local = this.read(this.meta.base)[key] ?? null;
       const remote = valueOf(row);
       if (same(local, remote)) { this.acknowledge(row); return; }
       if (base && row.revision < base.revision) throw Error('同期先の更新番号が古いため停止しました。');

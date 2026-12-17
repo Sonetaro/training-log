@@ -9,17 +9,18 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/barbell-32.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261217-assist">
+  <link rel="stylesheet" href="styles.css?v=20261217-csv">
   <script src="config.js?v=20261211-review" defer></script>
   <script src="model.js?v=20261217-assist" defer></script>
   <script src="cloud-config.js" defer></script>
-  <script src="sync.js?v=20261217-assist" defer></script>
+  <script src="sync.js?v=20261217-csv" defer></script>
   <script src="review.js?v=20261217-assist" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
-  <script src="cloud.js?v=20261217-assist" defer></script>
-  <script src="app.js?v=20261217-assist" defer></script>
+  <script src="cloud.js?v=20261217-csv" defer></script>
+  <script src="csv-import.js?v=20261217-csv" defer></script>
+  <script src="app.js?v=20261217-csv" defer></script>
 </head>
 <body>
   <main>
@@ -126,6 +127,30 @@
         <p id="inviteMessage" class="muted" role="status"></p>
       </details>
       <p id="inviteError" class="muted" role="status" hidden>招待権限を確認できませんでした。<button id="retryInvites" class="text-button">再試行</button></p>
+      <details id="csvImport">
+        <summary>過去の記録を取り込む</summary>
+        <p class="muted">旧アプリのスクリーンショットと変換用の依頼文を自分のChatGPTに渡し、作成されたCSVをここで確認します。1回に300セッション・5,000セットまで取り込めます。</p>
+        <div class="row wrap"><button id="csvCopy">依頼文をコピー</button><a id="csvSample" download="training-log-sample.csv">CSV見本</a></div>
+        <textarea hidden id="csvPrompt" aria-label="変換用の依頼文" rows="6" readonly></textarea>
+        <label for="csvFile">CSVファイル（UTF-8、2 MBまで）</label>
+        <input type="file" id="csvFile" accept=".csv,text/csv">
+        <details id="csvPaste"><summary>CSVを貼り付ける</summary>
+          <textarea id="csvText" rows="5" aria-label="CSVテキスト" placeholder="見出し行から貼り付け"></textarea>
+          <button id="csvParse">内容を確認</button>
+        </details>
+        <p id="csvStatus" role="status"></p>
+        <div id="csvPreview" hidden>
+          <h3 id="csvSummary"></h3>
+          <p class="muted" id="csvInfo"></p>
+          <div class="row wrap"><label class="checkbox"><input id="csvOnlyIssues" type="checkbox">要確認・重複候補のみ</label><button class="text-button" id="csvClear">やり直す</button></div>
+          <div id="csvRows"></div>
+          <div class="row between" id="csvPager"><button id="csvBack">前へ</button><small id="csvPage"></small><button id="csvNext">次へ</button></div>
+          <p class="muted">チェックしたセットだけを追加します。今のメニュー・順番・既存の記録はそのままです。</p>
+          <button id="csvSave" class="primary" hidden>取り込む</button>
+        </div>
+        <button id="csvLogin" class="text-button">ログインして取り込む</button>
+        <div id="csvBatches" hidden><h3>取り込み履歴</h3><p class="muted">取り消すと、取り込み後に編集していない記録だけを削除します。</p><div id="csvUndoList"></div></div>
+      </details>
       <details id="trainingMenus">
       <summary>トレーニングメニュー</summary>
       <p class="muted">新しい記録と未入力の下書きに反映します。入力済みの記録はそのまま残ります。</p>
@@ -195,6 +220,24 @@
       <h4>クラウド</h4><pre id="remoteConflict"></pre>
       <div class="row wrap"><button id="useLocal">この端末の内容を使う</button><button id="useRemote">クラウドの内容を使う</button></div>
     </section>
+  </dialog>
+  <dialog id="csvEdit" aria-labelledby="csvEditTitle">
+    <form id="csvEditForm">
+      <div class="row between"><h2 id="csvEditTitle">セットの確認</h2><button type="button" id="csvCancel">閉じる</button></div>
+      <p id="csvReason" class="muted"></p>
+      <label>日付<input name="date" placeholder="YYYY-MM-DD" required></label>
+      <label>種目<input name="exercise" maxlength="80" required></label>
+      <div class="csv-pair">
+        <label>セッション番号<input name="session" inputmode="numeric" required></label>
+        <label>セット番号<input name="set" inputmode="numeric" required></label>
+        <label>種類<select name="load_type" required><option value="">選択</option><option value="weight">重量</option><option value="bodyweight">自重</option><option value="added">加重</option><option value="assisted">補助</option></select></label>
+        <label>重量・補助 kg<input name="kg" inputmode="decimal"></label>
+        <label>回数<input name="reps" inputmode="numeric" required></label>
+        <label>時刻（任意）<input name="time" placeholder="HH:MM"></label>
+      </div>
+      <p id="csvEditError" role="alert"></p>
+      <button class="primary" type="submit">確認して反映</button>
+    </form>
   </dialog>
   <dialog id="picker" aria-labelledby="pickerTitle">
     <div class="row between"><h2 id="pickerTitle">種目を追加</h2><button id="closePicker" aria-label="種目選択を閉じる">閉じる</button></div>
