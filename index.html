@@ -9,18 +9,19 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/barbell-32.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261217-simple">
+  <link rel="stylesheet" href="styles.css?v=20261218">
   <script src="config.js?v=20261211-review" defer></script>
   <script src="model.js?v=20261217-assist" defer></script>
   <script src="cloud-config.js" defer></script>
   <script src="sync.js?v=20261217-csv" defer></script>
-  <script src="review.js?v=20261217-simple" defer></script>
+  <script src="review.js?v=20261217-menu-help" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
-  <script src="cloud.js?v=20261217-simple" defer></script>
+  <script src="cloud.js?v=20261218" defer></script>
   <script src="csv-import.js?v=20261217-csv" defer></script>
-  <script src="app.js?v=20261217-csv" defer></script>
+  <script src="menu-transfer.js?v=20261218" defer></script>
+  <script src="app.js?v=20261218" defer></script>
 </head>
 <body>
   <main>
@@ -118,7 +119,29 @@
               <li>管理者から受け取ったクライアント ID を入力し、トークンの認証方法に「none」を選びます。シークレット欄は空欄です。</li>
               <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認し、共有内容を確認して連携します。</li>
             </ol>
-            <p class="muted">利用できない機能がある場合は、ChatGPTで「トレーニング記録」の接続を更新し、新しいチャットでお試しください。</p>
+            <details id="menuHelp">
+              <summary>メニューを読み取れない・編集できないとき</summary>
+              <ol class="muted">
+                <li>上に「連携内容を確認」があれば、共有範囲を確認してください。</li>
+                <li>ChatGPTの「設定」→「プラグイン」→「トレーニング記録」で「ツールを更新」を押します。</li>
+                <li>「トレーニング記録」を選んで下の文を送ります。機能が見つからなければ新しいチャットで試してください。</li>
+              </ol>
+              <textarea id="menuCheck" aria-label="メニュー連携の確認用メッセージ" rows="4" readonly>read_my_menu で現在のメニュー設定と更新番号を取得して。履歴から推測せず、preview_my_menu と apply_my_menu が使えるかも確認して。提案や保存はしないで。</textarea>
+              <button id="copyMenuCheck">確認用の文をコピー</button>
+              <p id="menuCheckStatus" role="status" class="muted"></p>
+            </details>
+            <details id="menuTransfer">
+              <summary>コピーと貼り付けでメニューを編集</summary>
+              <p class="muted">設定をChatGPTに貼り、変更希望を伝えます。履歴や体組成は含みません。15分以内にこの画面へ戻ってください。</p>
+              <button id="copyMenus">メニュー設定をコピー</button>
+              <textarea id="menuPrompt" readonly hidden aria-label="コピー用のメニュー設定" rows="5"></textarea>
+              <label for="menuReply">ChatGPTの変更案（JSON）</label>
+              <textarea id="menuReply" rows="4" spellcheck="false" autocomplete="off" placeholder="コードをここに貼り付け"></textarea>
+              <button id="previewReply">変更内容を確認</button>
+              <p id="transferStatus" class="muted" role="status"></p>
+              <div id="menuDiff"></div>
+              <button class="primary" id="applyReply" hidden>この変更を保存</button>
+            </details>
             <details id="review">
               <summary>連携せずに記録をコピー</summary>
               <label for="reviewPeriod">期間</label>

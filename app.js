@@ -349,7 +349,10 @@ element('menuSettings').addEventListener('input', event => {
 
 element('menuForm').onsubmit = event => {
   event.preventDefault();
-  const menus = model.clone(menuDraft);
+  saveMenus(menuDraft);
+};
+function saveMenus(source) {
+  const menus = model.clone(source);
   for (const id of model.menuIds(menus)) {
     const menu = menus[id];
     menu.label = menu.label.trim();
@@ -388,7 +391,8 @@ element('menuForm').onsubmit = event => {
   renderRecord();
   renderMenus();
   element('menuStatus').textContent = 'メニューを保存しました';
-};
+  return true;
+}
 element('resetMenus').onclick = () => {
   if (!confirm('メニューの編集内容を初期設定に戻しますか？入力済みの記録はそのまま残ります。')) return;
   menuDraft = editableMenus(TrainingConfig.menus);
@@ -681,8 +685,15 @@ persist(false);
 renderRecord();
 const measurements = createMeasurements({ element, model, displayDate, bindDateArrow });
 const imports = createCSVImport({ element, escapeHTML });
+const transfer = MenuTransfer.create({
+  el:element, model, save:saveMenus, sync:()=>cloud.sync(),
+  state:()=>{
+    const source=cloud?.menuSource;
+    return source && !menuDirty ? {...source, menus:data.menus} : null;
+  },
+});
 cloud = TrainingCloud.create({
-  imports,
+  transfer, imports,
   measurements,
   config: TrainingCloudConfig,
   model,

@@ -81,6 +81,9 @@ test('settings group connections, with manual review available only inside help'
   const settings=html.slice(html.indexOf('<section id="settings"'),html.indexOf('</main>'));
   assert.match(settings,/<section id="settings" hidden>\s*<details id="trainingMenus">/);
   assert.match(settings,/<details id="connections">[\s\S]*?<details id="connectionHelp">[\s\S]*?<details id="review">/);
+  const help=settings.match(/<details id="menuHelp">([\s\S]+?)<\/details>/)[1];
+  assert.match(help,/ツールを更新/);
+  assert.match(help,/read_my_menu.*推測せず.*preview_my_menu.*apply_my_menu.*保存はしない/);
   assert.doesNotMatch(html,/id="(menuAccess|bodySharing)"|ChatGPTを開く/);
   assert.doesNotMatch(html.slice(html.indexOf('<dialog id="cloudDialog"')), /id="(review|connections)"/);
 });

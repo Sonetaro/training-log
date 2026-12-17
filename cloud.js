@@ -35,7 +35,7 @@ const TrainingCloud = (() => {
     return fetch(input, { ...init, signal: controller.signal }).finally(() => { clearTimeout(timer); init.signal?.removeEventListener('abort', abort); });
   };
 
-  function create({ config, model, read, apply, canApply, blocked, measurements, imports }) {
+  function create({ config, model, read, apply, canApply, blocked, measurements, imports, transfer }) {
     let client, engine, session, retryTimer, pullTimer, initialized = false, stopped = false, lastError = '', starting;
     let syncStatus;
     let authBusy = false, sendAvailableAt = 0, codeTimer;
@@ -153,7 +153,7 @@ const TrainingCloud = (() => {
       await engine.sync();
     }
     function resetAccountViews() {
-      review.reset();
+      review.reset(); transfer?.reset();
       invitations.reset();
       requests.setUser(null);
       measurements?.setUser(null);
@@ -165,7 +165,7 @@ const TrainingCloud = (() => {
       if (stopped) return;
       try {
         const changedUser = session?.user.id !== next?.user.id;
-        if (changedUser) { review.reset(); invitations.reset(); }
+        if (changedUser) { review.reset(); transfer?.reset(); invitations.reset(); }
         engine.bind(next?.user.id || null);
         session = next;
         requests.setUser(blocked() ? null : next?.user.id || null);
@@ -324,6 +324,11 @@ const TrainingCloud = (() => {
         clearInterval(codeTimer);
         engine?.bind(null);
         setStatus('同期を停止');
+      },
+      sync,
+      get menuSource() {
+        if (!session || stopped || blocked() || syncStatus !== 'synced' || engine.pending().includes('menus')) return null;
+        return {owner:session.user.id, revision:engine.meta.base.menus?.revision ?? 0};
       },
       get base() { return engine?.meta.base || {}; },
     };

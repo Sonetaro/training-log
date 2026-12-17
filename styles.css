@@ -179,6 +179,9 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 #connectionPanel ol { padding-left: 1.4em; }
 #connectionPanel li + li { margin-top: 8px; }
 #cloudMessage:empty, #connectionStatus:empty { display: none; }
+#menuDiff { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
+#menuTransfer button { margin-bottom: 10px; }
+#menuDiff:not(:empty) { margin: 8px 0 16px; padding-left: 12px; border-left: 2px solid var(--line); }
 #grants { overflow-wrap: anywhere; }
 #grants section { padding: 12px 0; border-bottom: 1px solid var(--line); }
 #grants .row { gap: 6px; margin-top: 8px; }

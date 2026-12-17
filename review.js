@@ -37,7 +37,8 @@ const TrainingReview = (() => {
     const reset = () => {
       epoch++;
       clear();
-      panel.open = links.open = el('connectionHelp').open = false;
+      panel.open = links.open = el('connectionHelp').open = el('menuHelp').open = false;
+      el('menuCheckStatus').textContent = '';
       el('grants').textContent = info.textContent = '';
     };
     async function load() {
@@ -58,7 +59,7 @@ const TrainingReview = (() => {
       } catch { if (current()) status.textContent = '記録を取得できません。通信状態を確認して開き直してください。'; }
     }
     async function copy(field, message) {
-      if (!owner() || !field.value || !(field === endpoint ? links.open : panel.open)) return;
+      if (!owner() || !field.value || !links.open || (field === output && !panel.open)) return;
       const id = queryId;
       try {
         await navigator.clipboard.writeText(field.value);
@@ -165,6 +166,7 @@ const TrainingReview = (() => {
     };
     el('reviewPeriod').onchange = load;
     el('copyReview').onclick = () => copy(output, status);
+    el('copyMenuCheck').onclick = () => copy(el('menuCheck'), el('menuCheckStatus'));
     el('copyEndpoint').onclick = () => copy(endpoint, info);
     return { reset };
   }
