@@ -97,11 +97,14 @@ test('login form keeps failed codes editable, throttles sends, and hides code in
   const context = { TrainingReview: require('../review.js'), module: { exports: {} }, URL, URLSearchParams, Date, document: { getElementById: element, addEventListener() {} }, window: { location: { href: 'https://app.example.test/' }, addEventListener() {} }, localStorage: { getItem() { return null; } }, navigator: { onLine: true }, setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {}, supabase: { createClient: () => ({ auth }) }, TrainingSync: { blankMeta: () => ({}), Engine: class { constructor() { this.meta = {}; } bind(id) { this.userId = id; } } } };
   element('invitations').querySelectorAll = () => [];
   element('inviterList').replaceChildren = () => {};
+  element('requestList').replaceChildren = () => {};
+  element('requestList').querySelectorAll = () => [];
   element('settings').hidden = true;
   let opened = false;
   element('cloudDialog').showModal = () => { opened = true; };
   context.window.location.href += '?invite=1';
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../invites.js'), 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../requests.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../cloud.js'), 'utf8'), context);
   const app = context.module.exports.create({ config: { url: 'https://test.supabase.co', publishableKey: 'sb_publishable_test' }, blocked: () => false });
   await app.start();

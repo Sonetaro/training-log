@@ -9,14 +9,15 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/barbell-32.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261217-invite">
+  <link rel="stylesheet" href="styles.css?v=20261217-requests">
   <script src="config.js?v=20261211-review" defer></script>
   <script src="model.js?v=20261211-review" defer></script>
   <script src="cloud-config.js" defer></script>
   <script src="sync.js?v=20261211-review" defer></script>
   <script src="review.js?v=20261211-review" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
-  <script src="cloud.js?v=20261217-invite" defer></script>
+  <script src="requests.js?v=20261217-requests" defer></script>
+  <script src="cloud.js?v=20261217-requests" defer></script>
   <script src="app.js?v=20261217-invite" defer></script>
 </head>
 <body>
@@ -53,6 +54,25 @@
       <div id="historyList"></div>
     </section>
     <section id="settings" hidden>
+      <details id="requests">
+        <summary>機能リクエスト</summary>
+        <button id="requestLogin" class="text-button">ログインしてリクエストを送る</button>
+        <div id="requestPanel" hidden>
+          <form id="requestForm">
+            <label for="requestBody">追加してほしい機能や改善点</label>
+            <textarea id="requestBody" rows="3" maxlength="1000" required aria-describedby="requestHelp"></textarea>
+            <p class="muted" id="requestHelp">内容と登録メールアドレスが管理者に届きます。1,000文字まで。</p>
+            <button id="sendRequest" type="submit" class="primary">送信する</button>
+          </form>
+          <p class="muted" id="requestMessage" role="status"></p>
+          <div class="row between">
+            <h3 id="requestTitle">送信したリクエスト</h3>
+            <button id="reloadRequests" class="text-button">更新</button>
+          </div>
+          <div id="requestList"></div>
+          <button id="moreRequests" class="text-button" hidden>さらに表示</button>
+        </div>
+      </details>
       <details id="invitations" hidden>
         <summary>友人を招待</summary>
         <form id="inviteForm">

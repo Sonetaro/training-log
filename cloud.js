@@ -78,6 +78,7 @@ const TrainingCloud = (() => {
       if (!response.ok) throw Error('Cloud request failed: ' + response.status);
       return response.json();
     }
+    const requests = createFeatureRequests({ element, request });
     const invitations = createInvitations({
       element,
       async request(body) {
@@ -149,6 +150,12 @@ const TrainingCloud = (() => {
       if (!navigator.onLine) { setStatus('pending'); return; }
       await engine.sync();
     }
+    function resetAccountViews() {
+      review.reset();
+      invitations.reset();
+      requests.setUser(null);
+      element('review').hidden = true;
+    }
     async function useSession(next) {
       if (stopped) return;
       try {
@@ -156,6 +163,7 @@ const TrainingCloud = (() => {
         if (changedUser) { review.reset(); invitations.reset(); }
         engine.bind(next?.user.id || null);
         session = next;
+        requests.setUser(blocked() ? null : next?.user.id || null);
         element('cloudLoginForm').hidden = !!next;
         element('cloudCodeForm').hidden = !!next;
         element('cloudSignedIn').hidden = !next;
@@ -167,9 +175,7 @@ const TrainingCloud = (() => {
       } catch (error) {
         engine.bind(null);
         session = null;
-        review.reset();
-        invitations.reset();
-        element('review').hidden = true;
+        resetAccountViews();
         lastError = error.message;
         setStatus('接続先の確認');
         element('cloudLoginForm').hidden = true;
@@ -193,9 +199,7 @@ const TrainingCloud = (() => {
             if (engine.userId && next?.user.id !== engine.userId) {
               engine.bind(null);
               session = null;
-              review.reset();
-              invitations.reset();
-              element('review').hidden = true;
+              resetAccountViews();
             }
             setTimeout(() => { void useSession(next); }, 0);
           });
@@ -300,7 +304,15 @@ const TrainingCloud = (() => {
       showInvites,
       changed() { if (session && !stopped) { setStatus('pending'); schedule(); } },
       refresh() { schedule(0); },
-      stop() { stopped = true; review.reset(); invitations.reset(); element('review').hidden = true; clearTimeout(retryTimer); clearInterval(pullTimer); clearInterval(codeTimer); engine?.bind(null); setStatus('同期を停止'); },
+      stop() {
+        stopped = true;
+        resetAccountViews();
+        clearTimeout(retryTimer);
+        clearInterval(pullTimer);
+        clearInterval(codeTimer);
+        engine?.bind(null);
+        setStatus('同期を停止');
+      },
       get base() { return engine?.meta.base || {}; },
     };
   }

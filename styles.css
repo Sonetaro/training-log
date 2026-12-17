@@ -111,10 +111,15 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 
 .sync-status { font-size: .75rem; font-weight: 400; text-align: right; max-width: 48%; }
 #cloudLoginForm button, #cloudCodeForm button { margin-top: 16px; }
-#invitations { margin-bottom: 20px; border-bottom: 1px solid var(--line); }
-#invitations summary { color: var(--accent); font-weight: 550; padding: 12px 0; }
-#invitations summary::after { content: "＋"; float: right; }
-#invitations[open] > summary::after, #inviteAccess[open] > summary::after { content: "−"; }
+#invitations, #requests { margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+#invitations summary, #requests summary { color: var(--accent); font-weight: 550; padding: 12px 0; }
+#invitations summary::after, #requests summary::after { content: "＋"; float: right; }
+#invitations[open] > summary::after, #inviteAccess[open] > summary::after, #requests[open] > summary::after { content: "−"; }
+#requestPanel { padding-bottom: 12px; }
+#requestHelp { margin: 2px 0 12px; }
+#requestList article { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
+#requestList p { margin: 6px 0; white-space: pre-wrap; }
+#requestList select { width: auto; flex: none; font-size: 1rem; }
 #invitations form button { margin: 12px 0; }
 #inviterList span, #inviteMessage { overflow-wrap: anywhere; }
 #inviterList button { flex: none; }
