@@ -43,6 +43,7 @@ test('menu MCP uses scoped access, exact previews, single-use confirmation and r
       await db.query('insert into auth.sessions values($1,$2,$3,null)',row);
     await db.exec(read('supabase/migrations/20261211132907_restrict_oauth_to_workout_reads.sql'));
     await db.exec(read('supabase/migrations/20261217103259_chatgpt_menu_editing.sql'));
+    await db.exec(read('supabase/migrations/20261217112435_linked_menu_access.sql'));
     const login=async (user=alice,session_id=app,client_id=null)=>{
       await db.exec('reset role; set role authenticated');
       await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('app.claims',$2,false)",[user,JSON.stringify({client_id,session_id})]);
@@ -75,7 +76,7 @@ test('menu MCP uses scoped access, exact previews, single-use confirmation and r
     const rec={id:'kept',date:'2026-12-01',mode:'A',exercises:[{name:'懸垂',bodyweight:true,sets:[{w:'',r:'6'}]}]};
     await rpc("save_training_item('record:kept',$1::jsonb,0)",[JSON.stringify(rec)]);
     await oauth();
-    await assert.rejects(readPlan(),/編集を許可/);
+    await assert.rejects(readPlan(),/連携内容を確認/);
     await assert.rejects(access(grant,true),/Interactive session/);
     await login();
     assert.deepEqual((await access(grant,true)).filter(g=>g.enabled),[{client,consent:grant,enabled:true}]);
@@ -108,9 +109,10 @@ test('menu MCP uses scoped access, exact previews, single-use confirmation and r
     for (const ids of [[bob,bobSession,client],[alice,session2,other],[alice,session2,client],[bob,session,client]]) {
       await login(...ids);
       await assert.rejects(chat(),/Menu access/);
-      await assert.rejects(apply(next.proposal_id),/編集を許可/);
+      await assert.rejects(apply(next.proposal_id),/連携内容を確認/);
     }
     await oauth();
+    await login();await access(grant,true);await oauth();
     assert.equal((await apply(next.proposal_id)).revision,1);
     await assert.rejects(apply(next.proposal_id),/期限切れ/);
     const updated=await readPlan();
@@ -135,8 +137,13 @@ test('menu MCP uses scoped access, exact previews, single-use confirmation and r
     await db.exec("reset role; update training_private.menu_grants set expires_at=now()-interval '1 second';set role authenticated");
     await assert.rejects(apply(timed.proposal_id),/期限切れ/);
     const revoked=await preview({...plan,revision:2});
-    await login();await access(grant,false);await oauth();
-    await assert.rejects(apply(revoked.proposal_id),/編集を許可/);
+    await login();
+    await assert.rejects(access(grant,false),/Menu sharing follows connection/);
+    await db.exec("reset role;update auth.oauth_consents set revoked_at=now();set role authenticated");
+    await oauth();
+    await assert.rejects(apply(revoked.proposal_id),/連携内容を確認/);
+    await db.exec("reset role;update auth.oauth_consents set revoked_at=null,granted_at=granted_at+interval '1 minute';set role authenticated");
+    await assert.rejects(chat(),/Menu access/);
     await login();await access(grant,true);await oauth();
     await assert.rejects(apply(revoked.proposal_id),/期限切れ/);
     await db.exec("reset role;update auth.oauth_consents set granted_at=granted_at+interval '1 minute';set role authenticated");

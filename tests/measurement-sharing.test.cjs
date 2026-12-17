@@ -93,6 +93,10 @@ test('measurement reads require current consent for this user, client and sessio
     const page = await consentPage({
       client,
       rpc:async(name,params)=>{
+        if (name==='menu_edit_access') {
+          assert.deepEqual({...params},{p_consent:grant,p_allow:true});
+          return {data:[{client,consent:grant,enabled:true}]};
+        }
         assert.equal(name,'measurement_sharing');
         return {data:await share(params.p_consent,params.p_allow)};
       },
@@ -220,8 +224,7 @@ test('the connected user can explicitly opt in and stop sharing without revoking
       return [{client:'client',consent:'grant',enabled:allowed}];
     };
     const ui=review.create({element,owner:()=>'alice',oauth,request,config:{url:'https://example.test'}});
-    element('bodySharing').onclick();
-    assert.equal(element('cloudDialog').open,true);
+    element('connections').open=true;
     await element('connections').ontoggle();
     const toggle=()=>element('grants').children[0].children[1].children[0];
     assert.match(toggle().textContent,/許可/);
@@ -234,18 +237,19 @@ test('the connected user can explicitly opt in and stop sharing without revoking
     assert.deepEqual(updates,[true,false]);
     assert.equal(revoked,false);
     const menuToggle=()=>element('grants').children[0].children[1].children[1];
-    element('menuAccess').onclick();
+    assert.ok(!element('review').open && !element('cloudDialog').open);
     await element('connections').ontoggle();
-    assert.equal(menuToggle().textContent,'メニュー編集を許可');
+    assert.equal(menuToggle().textContent,'連携内容を確認');
     confirmed=false;
     await menuToggle().onclick();
     assert.equal(editing,false);
     confirmed=true;
     await menuToggle().onclick();
     assert.equal(editing,true);
-    assert.equal(menuToggle().textContent,'メニュー編集を停止');
+    assert.deepEqual(element('grants').children[0].children[1].children.map(b=>b.textContent),
+      ['体組成の共有を許可','接続を解除']);
     await menuToggle().onclick();
-    assert.equal(editing,false);
+    assert.equal(revoked,true);
     assert.deepEqual(updates,[true,false]);
     const stale=toggle();
     ui.reset();
@@ -256,11 +260,15 @@ test('the connected user can explicitly opt in and stop sharing without revoking
 });
 
 function mockSharing(initial) {
-  const state = {current:initial, writes:[],reads:0};
+  const state = {current:initial, menu:[], writes:[],reads:0};
   const options = {
     client:'target',
     approve:async()=>{state.current ??= false;},
     rpc:async(name,params)=>{
+      if (name==='menu_edit_access') {
+        state.menu.push({...params});
+        return {data:[{client:'target',consent:state.menuConsent || 'this-grant',enabled:true}]};
+      }
       if (name!=='measurement_sharing' || state.fail) return {error:{}};
       if ('p_allow' in params) {
         state.writes.push({...params});
@@ -275,20 +283,21 @@ function mockSharing(initial) {
   return {state,options};
 }
 
-test('new connections default on, support workouts alone, and require an explicit approval',async()=>{
+test('new connections default on, support opting out of measurements, and require an explicit approval',async()=>{
   for (const decision of ['both','workouts','deny']) {
     const {state,options}=mockSharing();
     const page=await consentPage(options);
     const box=page.el('shareMeasurements');
     assert.equal(box.checked,true);
-    assert.match(page.el('allow').textContent,/筋トレと体組成/);
+    assert.match(page.el('allow').textContent,/体組成も含めて/);
     assert.deepEqual(state.writes,[]);
     if (decision==='workouts') {
       box.checked=false;box.onchange();
-      assert.match(page.el('allow').textContent,/筋トレのみ/);
+      assert.match(page.el('allow').textContent,/記録とメニュー/);
     }
     await page.el(decision==='deny'?'deny':'allow').onclick();
     assert.equal(page.redirect,callback+(decision==='deny'?'?error=access_denied':'?code=example'));
+    assert.deepEqual(state.menu,decision==='deny'?[]:[{p_consent:'this-grant',p_allow:true}]);
     assert.deepEqual(state.writes,decision==='both'?[{p_consent:'this-grant',p_allow:true}]:[]);
   }
 });
@@ -305,6 +314,7 @@ test('existing choices, automatic redirects and concurrent opt-outs remain intac
     const automatic=await consentPage({...options,automatic:true});
     assert.equal(automatic.redirect,callback+'?code=example');
     assert.equal(state.reads,reads);
+    assert.equal(state.menu.length,1);
   }
   const {state,options}=mockSharing(true);
   const page=await consentPage(options);
@@ -353,4 +363,17 @@ test('sharing requires a valid approval and matching client, and recovery never 
   await noMatch.el('allow').onclick();
   assert.equal(noMatch.redirect,undefined);
   assert.deepEqual(missing.state.writes,[]);
+});
+
+test('a different menu consent cannot complete the connection',async()=>{
+  const {state,options}=mockSharing();
+  state.menuConsent='wrong';
+  const page=await consentPage(options);
+  await page.el('allow').onclick();
+  assert.equal(page.redirect,undefined);
+  assert.equal(page.el('retrySharing').hidden,false);
+  state.menuConsent=null;
+  await page.el('retrySharing').onclick();
+  assert.equal(page.approvals,1);
+  assert.equal(page.redirect,callback+'?code=example');
 });

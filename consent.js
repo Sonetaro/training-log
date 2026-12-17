@@ -23,8 +23,8 @@ function consent() {
   let email, destination, clientId, previous;
   // Only use the client in the verified authorization details. An empty list
   // means a new connection. An unavailable list must never imply consent.
-  async function setting(values = {}) {
-    const { data, error } = await client.rpc('measurement_sharing', values);
+  async function setting(values = {}, route = 'measurement_sharing') {
+    const { data, error } = await client.rpc(route, values);
     if (error || !Array.isArray(data)) throw Error();
     const matches = data.filter(entry => entry.client === clientId);
     const item = matches[0];
@@ -32,7 +32,7 @@ function consent() {
     return item;
   }
   function updateLabel() {
-    allowButton.textContent = share.checked ? '筋トレと体組成の読み取りを許可' : '筋トレのみ許可';
+    allowButton.textContent = share.checked ? '体組成も含めて連携する' : '記録とメニューを連携する';
   }
   share.onchange = updateLabel;
   async function showPermission() {
@@ -109,7 +109,7 @@ function consent() {
     }
   };
   // OAuth creates the consent first. Only then can the app grant access
-  // to measurements. Retry this step without approving the OAuth request twice.
+  // to the menu and optional measurements. Retry this step without approving the OAuth request twice.
   async function completeSharing(url, enabled, consentId) {
     retry.hidden = true;
     message('共有設定を保存中…');
@@ -122,9 +122,11 @@ function consent() {
         const saved = await setting({ p_consent: current.consent, p_allow: enabled });
         if (saved?.consent !== current.consent || saved.enabled !== enabled) throw Error();
       }
+      const menu = await setting({ p_consent: current.consent, p_allow: true }, 'menu_edit_access');
+      if (menu?.consent !== current.consent || !menu.enabled) throw Error();
       finish(url);
     } catch {
-      message('接続は許可されましたが、体組成の共有設定を確認できません。再試行するか、アプリの「体組成」→「ChatGPTとの共有」で状態を確認してください。');
+      message('接続は許可されましたが、共有設定を確認できません。再試行するか、アプリの「設定」→「ChatGPT連携」で状態を確認してください。');
       retry.onclick = () => completeSharing(url, enabled, consentId);
       retry.hidden = false;
     }

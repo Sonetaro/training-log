@@ -9,7 +9,7 @@ const TrainingCloud = (() => {
     return hash.get('type') === 'invite' && hash.has('access_token') && hash.has('refresh_token') ? 'implicit' : 'pkce';
   };
   const element = id => document.getElementById(id);
-  const messages = { syncing: '同期中', pending: '端末に保存 · 同期待ち', editing: '編集中 · 反映待ち', synced: '同期済み', conflict: '同期内容の確認', error: '端末に保存 · 再試行待ち' };
+  const messages = { syncing: '同期中', pending: '同期待ち', editing: '編集中', synced: '同期済み', conflict: '同期内容の確認', error: '同期を再試行' };
   const configured = config => {
     if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.url) || typeof config.publishableKey !== 'string') return false;
     if (config.publishableKey.startsWith('sb_publishable_')) return true;
@@ -59,7 +59,7 @@ const TrainingCloud = (() => {
       if (status === 'synced') imports?.refresh(engine?.meta.base);
       if (['syncing', 'synced', 'conflict'].includes(status)) lastError = '';
       if (error) lastError = 'クラウドへ接続できません。端末の記録を残して再試行します。';
-      element('cloudMessage').textContent = lastError || (status === 'synced' ? '記録とメニューを同期しました。' : messages[status] || status);
+      element('cloudMessage').textContent = lastError || (status === 'synced' ? '' : messages[status] || status);
       if (status === 'error') schedule(15000);
       if (status === 'pending') schedule(800);
       renderConflict();
@@ -101,7 +101,6 @@ const TrainingCloud = (() => {
       owner: () => stopped || blocked() ? null : session?.user.id,
       oauth: () => client.auth.oauth,
     });
-    element('cloudDialog').onclose = () => review.reset();
     const transport = {
       async list(userId) {
         const rows = [];
@@ -159,7 +158,8 @@ const TrainingCloud = (() => {
       requests.setUser(null);
       measurements?.setUser(null);
       imports?.setUser(null);
-      element('review').hidden = true;
+      element('connectionPanel').hidden = true;
+      element('connectionLogin').hidden = false;
     }
     async function useSession(next) {
       if (stopped) return;
@@ -178,7 +178,8 @@ const TrainingCloud = (() => {
         element('cloudLoginForm').hidden = !!next;
         element('cloudCodeForm').hidden = !!next;
         element('cloudSignedIn').hidden = !next;
-        element('review').hidden = !next || blocked();
+        element('connectionPanel').hidden = !next || blocked();
+        element('connectionLogin').hidden = !!next && !blocked();
         element('cloudEmailDisplay').textContent = next?.user.email || '';
         if (changedUser && !element('settings').hidden) void showInvites();
         if (next) { element('cloudCode').value = ''; lastError = ''; schedule(0); }

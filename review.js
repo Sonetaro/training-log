@@ -58,7 +58,7 @@ const TrainingReview = (() => {
       } catch { if (current()) status.textContent = '記録を取得できません。通信状態を確認して開き直してください。'; }
     }
     async function copy(field, message) {
-      if (!owner() || !field.value || !panel.open) return;
+      if (!owner() || !field.value || !(field === endpoint ? links.open : panel.open)) return;
       const id = queryId;
       try {
         await navigator.clipboard.writeText(field.value);
@@ -70,12 +70,7 @@ const TrainingReview = (() => {
         message.textContent = '選択した内容をコピーしてください。';
       }
     }
-    el('menuAccess').onclick = el('bodySharing').onclick = () => {
-      if (!owner()) { el('cloudAction').click(); return; }
-      panel.open = links.open = true;
-      el('cloudDialog').showModal();
-      links.scrollIntoView({ block: 'start' });
-    };
+    el('connectionLogin').onclick = () => el('cloudAction').click();
     function sharing(user, route, values = {}) {
       return request(user, 'rpc/' + route, {
         method: 'POST', body: JSON.stringify(values), cache: 'no-store',
@@ -94,7 +89,7 @@ const TrainingReview = (() => {
         ]);
         if (!current()) return;
         if (error || !Array.isArray(data)) throw Error();
-        info.textContent = data.length ? '' : '接続がありません。先に下の「接続方法」から連携してください。';
+        info.textContent = data.length ? 'ChatGPTで「今週のトレーニングを振り返って」と頼めます。' : '下の手順で自分のChatGPTと連携できます。';
         el('connectionHelp').open = !data.length;
         for (const grant of data) {
           const client = grant.client;
@@ -106,22 +101,22 @@ const TrainingReview = (() => {
           title.textContent = name;
           const state = document.createElement('p');
           state.className = 'muted';
-          const describe = item => !item ? '確認できません' : item.enabled ? 'オン' : 'オフ';
-          state.textContent = '体組成の共有 ' + describe(setting) + ' ／ メニュー編集 ' + describe(editing);
+          state.textContent = !editing ? 'メニューの共有状態を確認できません。' :
+            editing.enabled ? 'メニューは連携中いつでも共有されます。変更は案ごとに確認します。' :
+            'メニューを共有するには、連携内容の確認が必要です。';
           const actions = document.createElement('div');
           actions.className = 'row wrap';
           const button = document.createElement('button');
           button.className = 'text-button danger';
           button.textContent = '接続を解除';
           const controls = [button];
-          function addToggle(entry, route, label, question) {
+          function addAction(entry, route, allow, label, question) {
             if (!entry) return;
             const toggle = document.createElement('button');
             controls.push(toggle);
-            toggle.textContent = label + (entry.enabled ? 'を停止' : 'を許可');
+            toggle.textContent = label;
             toggle.onclick = async () => {
               if (!current() || toggle.disabled) return;
-              const allow = !entry.enabled;
               if (allow && !confirm(name + question)) return;
               controls.forEach(control => { control.disabled = true; });
               try {
@@ -138,8 +133,15 @@ const TrainingReview = (() => {
             };
             actions.append(toggle);
           }
-          addToggle(setting,'measurement_sharing','体組成の共有',' に過去と今後の測定日・体重・体脂肪率・筋肉量の読み取りを許可しますか？');
-          addToggle(editing,'menu_edit_access','メニュー編集',' にメニューの読み取りと変更を許可しますか？ 分割法、種目の追加・削除、セット数、補助重量、順番を変更できます。過去の記録は変更できません。');
+          if (typeof setting?.enabled === 'boolean') {
+            addAction(setting, 'measurement_sharing', !setting.enabled,
+              setting.enabled ? '体組成の共有を停止' : '体組成の共有を許可',
+              ' に過去と今後の測定日・体重・体脂肪率・筋肉量の読み取りを許可しますか？');
+          }
+          if (editing?.enabled === false && editing.consent) {
+            addAction(editing, 'menu_edit_access', true, '連携内容を確認',
+              ' に、連携中は常にメニューを共有します。ChatGPTで分割法・種目・セット数・補助重量・順番を編集でき、変更案ごとに確認します。過去の記録は変わりません。共有を終了するには接続を解除します。\n\n同意して共有を始めますか？');
+          }
           if (!setting || !editing) info.textContent = '一部の権限を確認できません。画面を開き直してください。';
           button.onclick = async () => {
             if (!current() || !confirm('この接続を解除して、記録の読み取りとメニュー編集を停止しますか？')) return;
@@ -156,8 +158,11 @@ const TrainingReview = (() => {
         }
       } catch { if (current()) info.textContent = '接続状況を確認できませんでした。'; }
     }
-    panel.ontoggle = () => panel.open ? load() : reset();
-    links.ontoggle = grants;
+    panel.ontoggle = () => panel.open ? load() : clear();
+    links.ontoggle = () => links.open ? grants() : reset();
+    el('connectionHelp').ontoggle = () => {
+      if (!el('connectionHelp').open) { panel.open = false; clear(); }
+    };
     el('reviewPeriod').onchange = load;
     el('copyReview').onclick = () => copy(output, status);
     el('copyEndpoint').onclick = () => copy(endpoint, info);

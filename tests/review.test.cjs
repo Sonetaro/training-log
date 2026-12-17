@@ -75,3 +75,12 @@ test('consent checks both callbacks and requests only explicit decisions', async
     assert.equal(destination,uri===callback && returned===callback ? callback+'?state=example&'+(button==='allow'?'code=test':'error=access_denied') : undefined);
   }
 });
+
+test('settings group connections, with manual review available only inside help',()=>{
+  const html=require('node:fs').readFileSync(require.resolve('../index.html'),'utf8');
+  const settings=html.slice(html.indexOf('<section id="settings"'),html.indexOf('</main>'));
+  assert.match(settings,/<section id="settings" hidden>\s*<details id="trainingMenus">/);
+  assert.match(settings,/<details id="connections">[\s\S]*?<details id="connectionHelp">[\s\S]*?<details id="review">/);
+  assert.doesNotMatch(html,/id="(menuAccess|bodySharing)"|ChatGPTを開く/);
+  assert.doesNotMatch(html.slice(html.indexOf('<dialog id="cloudDialog"')), /id="(review|connections)"/);
+});

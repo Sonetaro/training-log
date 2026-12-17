@@ -9,16 +9,16 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/barbell-32.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261217-csv">
+  <link rel="stylesheet" href="styles.css?v=20261217-simple">
   <script src="config.js?v=20261211-review" defer></script>
   <script src="model.js?v=20261217-assist" defer></script>
   <script src="cloud-config.js" defer></script>
   <script src="sync.js?v=20261217-csv" defer></script>
-  <script src="review.js?v=20261217-menus" defer></script>
+  <script src="review.js?v=20261217-simple" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
-  <script src="cloud.js?v=20261217-csv" defer></script>
+  <script src="cloud.js?v=20261217-simple" defer></script>
   <script src="csv-import.js?v=20261217-csv" defer></script>
   <script src="app.js?v=20261217-csv" defer></script>
 </head>
@@ -81,7 +81,6 @@
           </div>
         </form>
         <p id="bodyStatus" role="status" class="muted"></p>
-        <button id="bodySharing" class="text-button">ChatGPTとの共有</button>
         <div class="row between"><h2>測定履歴</h2><button id="bodyReload" class="text-button">更新</button></div>
         <div class="body-history body-head muted" aria-hidden="true"><span>測定日</span><span>体重 kg</span><span>体脂肪率 %</span><span>筋肉量 kg</span></div>
         <div id="bodyList"></div>
@@ -89,6 +88,50 @@
       </div>
     </section>
     <section id="settings" hidden>
+      <details id="trainingMenus">
+        <summary>トレーニングメニュー</summary>
+        <p class="muted">新しい記録と未入力の下書きに反映します。入力済みの記録はそのまま残ります。</p>
+        <form id="menuForm">
+          <h3>ローテーション</h3>
+          <p class="muted">同じメニューを何度でも選べます。順番を変えると次回は先頭から始まります。</p>
+          <div id="rotation"></div>
+          <button type="button" class="text-button" id="addStep">＋ 順番を追加</button>
+          <div id="menuSettings"></div>
+          <button type="button" class="text-button" id="addMenu">＋ メニューを追加</button>
+          <div class="row wrap"><button class="primary" type="submit">メニューを保存</button><button type="button" id="resetMenus" class="text-button">初期メニューに戻す</button></div>
+          <p id="menuStatus" class="muted" role="status"></p>
+        </form>
+      </details>
+      <details id="connections">
+        <summary>ChatGPT連携</summary>
+        <button id="connectionLogin" class="text-button">ログインして連携する</button>
+        <div id="connectionPanel" hidden>
+          <p id="connectionStatus" class="muted" role="status"></p>
+          <div id="grants"></div>
+          <details id="connectionHelp">
+            <summary>接続方法・ヘルプ</summary>
+            <p class="muted"><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPTのプラグイン</a>で「＋」→「カスタム MCP サーバーを追加」を開き、下のURLを入力します。</p>
+            <input id="reviewEndpoint" readonly aria-label="MCPサーバーURL">
+            <button id="copyEndpoint">接続先をコピー</button>
+            <ol class="muted">
+              <li>「OAuthの詳細設定」で「ユーザー定義の OAuth クライアント」を選び、表示されたコールバック URL をアプリの管理者に伝えます。</li>
+              <li>管理者から受け取ったクライアント ID を入力し、トークンの認証方法に「none」を選びます。シークレット欄は空欄です。</li>
+              <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認し、共有内容を確認して連携します。</li>
+            </ol>
+            <p class="muted">利用できない機能がある場合は、ChatGPTで「トレーニング記録」の接続を更新し、新しいチャットでお試しください。</p>
+            <details id="review">
+              <summary>連携せずに記録をコピー</summary>
+              <label for="reviewPeriod">期間</label>
+              <select id="reviewPeriod"><option value="week">今週（月曜から今日）</option><option value="last">先週（月〜日）</option><option value="28">直近4週間</option></select>
+              <p id="reviewStatus" class="muted" role="status"></p>
+              <div id="reviewResult" hidden>
+                <textarea id="reviewText" aria-label="コピーする記録" readonly rows="6"></textarea>
+                <div class="row wrap"><button id="copyReview" class="primary">記録をコピー</button></div>
+              </div>
+            </details>
+          </details>
+        </div>
+      </details>
       <details id="requests">
         <summary>機能リクエスト</summary>
         <button id="requestLogin" class="text-button">ログインしてリクエストを送る</button>
@@ -151,21 +194,6 @@
         <button id="csvLogin" class="text-button">ログインして取り込む</button>
         <div id="csvBatches" hidden><h3>取り込み履歴</h3><p class="muted">取り消すと、取り込み後に編集していない記録だけを削除します。</p><div id="csvUndoList"></div></div>
       </details>
-      <details id="trainingMenus">
-      <summary>トレーニングメニュー</summary>
-      <p class="muted">新しい記録と未入力の下書きに反映します。入力済みの記録はそのまま残ります。</p>
-      <button type="button" id="menuAccess" class="text-button">ChatGPTの編集権限</button>
-      <form id="menuForm">
-        <h3>ローテーション</h3>
-        <p class="muted">同じメニューを何度でも選べます。順番を変えると次回は先頭から始まります。</p>
-        <div id="rotation"></div>
-        <button type="button" class="text-button" id="addStep">＋ 順番を追加</button>
-        <div id="menuSettings"></div>
-        <button type="button" class="text-button" id="addMenu">＋ メニューを追加</button>
-        <div class="row wrap"><button class="primary" type="submit">メニューを保存</button><button type="button" id="resetMenus" class="text-button">初期メニューに戻す</button></div>
-        <p id="menuStatus" class="muted" role="status"></p>
-      </form>
-      </details>
     </section>
   </main>
   <dialog id="cloudDialog" aria-labelledby="cloudTitle">
@@ -184,38 +212,6 @@
     </form>
     <div id="cloudSignedIn" hidden><p id="cloudEmailDisplay" class="muted"></p><button id="cloudSignOut" class="text-button">ログアウト</button></div>
     <p id="cloudMessage" class="muted" role="status"></p>
-    <details id="review" hidden>
-      <summary>ChatGPTで振り返る</summary>
-      <p class="muted">同期したセットを確認して、自分のチャットに貼り付けられます。</p>
-      <label for="reviewPeriod">期間</label>
-      <select id="reviewPeriod"><option value="week">今週（月曜から今日）</option><option value="last">先週（月〜日）</option><option value="28">直近4週間</option></select>
-      <p id="reviewStatus" class="muted" role="status"></p>
-      <div id="reviewResult" hidden>
-        <textarea id="reviewText" aria-label="コピーする記録" readonly rows="6"></textarea>
-        <div class="row wrap"><button id="copyReview" class="primary">記録をコピー</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPTを開く</a></div>
-      </div>
-      <details id="connections">
-        <summary>ChatGPTとの接続と権限</summary>
-        <h3>体組成の読み取り</h3>
-        <p class="muted">新規連携では体組成の共有にチェックが入っています。許可した接続は、過去と今後の測定日・体重・体脂肪率・筋肉量を1回につき最大31日分読み取れます。共有を停止しても、取得済みの内容はチャットに残ります。</p>
-        <h3>メニュー編集</h3>
-        <p class="muted">初期設定はオフです。許可すると、ChatGPTで分割法・種目・セット数・補助重量・順番を確認して変更できます。変更案を確認してから反映してください。過去の記録は変わりません。</p>
-        <p id="connectionStatus" class="muted" role="status"></p>
-        <div id="grants"></div>
-        <details id="connectionHelp">
-        <summary>接続方法</summary>
-        <p class="muted"><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPTのプラグイン</a>で「＋」→「カスタム MCP サーバーを追加」を開き、下のURLを入力します。</p>
-        <input id="reviewEndpoint" readonly aria-label="MCPサーバーURL">
-        <button id="copyEndpoint">接続先をコピー</button>
-        <ol class="muted">
-          <li>「OAuthの詳細設定」で「ユーザー定義の OAuth クライアント」を選び、表示されたコールバック URL をアプリの管理者に伝えます。</li>
-          <li>管理者から受け取ったクライアント ID を入力し、トークンの認証方法に「none」を選びます。シークレット欄は空欄です。</li>
-          <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認し、共有する項目を確認して読み取りを許可します。</li>
-        </ol>
-        <p class="muted">体組成を取得できない場合は、ChatGPTで「トレーニング記録」の接続を更新し、新しいチャットでお試しください。</p>
-        </details>
-      </details>
-    </details>
     <section id="cloudConflict" hidden>
       <h3>同じ記録が別の端末でも変更されています</h3>
       <p class="muted">内容を確認し、使う方を選んでください。選択前の内容はこの端末に控えを残します。</p>
