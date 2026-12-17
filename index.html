@@ -9,12 +9,12 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/barbell-32.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261217-body">
+  <link rel="stylesheet" href="styles.css?v=20261217-sharing">
   <script src="config.js?v=20261211-review" defer></script>
   <script src="model.js?v=20261211-review" defer></script>
   <script src="cloud-config.js" defer></script>
   <script src="sync.js?v=20261211-review" defer></script>
-  <script src="review.js?v=20261211-review" defer></script>
+  <script src="review.js?v=20261217-sharing" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
@@ -73,13 +73,14 @@
             <label>体脂肪率 <small>%</small><input id="bodyFat" inputmode="decimal" maxlength="8"></label>
             <label>筋肉量 <small>kg</small><input id="bodyMuscle" inputmode="decimal" maxlength="8"></label>
           </div>
-          <p class="muted">測った項目だけで保存できます。ChatGPTへの共有対象外です。</p>
+          <p class="muted">測った項目だけで保存できます。</p>
           <div class="row between">
             <button id="bodySave" type="submit" class="primary">保存する</button>
             <button id="bodyDelete" type="button" class="text-button danger" hidden>この日の記録を削除</button>
           </div>
         </form>
         <p id="bodyStatus" role="status" class="muted"></p>
+        <button id="bodySharing" class="text-button">ChatGPTとの共有</button>
         <div class="row between"><h2>測定履歴</h2><button id="bodyReload" class="text-button">更新</button></div>
         <div class="body-history body-head muted" aria-hidden="true"><span>測定日</span><span>体重 kg</span><span>体脂肪率 %</span><span>筋肉量 kg</span></div>
         <div id="bodyList"></div>
@@ -167,6 +168,12 @@
       </div>
       <details id="connections">
         <summary>ChatGPTから直接読み取る</summary>
+        <h3>体組成の読み取り</h3>
+        <p class="muted">初期設定はオフです。許可した接続だけが、過去と今後の測定日・体重・体脂肪率・筋肉量を1回につき最大31日分読み取れます。共有を停止しても、取得済みの内容はチャットに残ります。</p>
+        <p id="connectionStatus" class="muted" role="status"></p>
+        <div id="grants"></div>
+        <details id="connectionHelp">
+        <summary>接続方法</summary>
         <p class="muted"><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPTのプラグイン</a>で「＋」→「カスタム MCP サーバーを追加」を開き、下のURLを入力します。</p>
         <input id="reviewEndpoint" readonly aria-label="MCPサーバーURL">
         <button id="copyEndpoint">接続先をコピー</button>
@@ -175,8 +182,8 @@
           <li>管理者から受け取ったクライアント ID を入力し、トークンの認証方法に「none」を選びます。シークレット欄は空欄です。</li>
           <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認して読み取りを許可します。</li>
         </ol>
-        <p id="connectionStatus" class="muted" role="status"></p>
-        <div id="grants"></div>
+        <p class="muted">体組成を取得できない場合は、ChatGPTで「トレーニング記録」の接続を更新し、新しいチャットでお試しください。</p>
+        </details>
       </details>
     </details>
     <section id="cloudConflict" hidden>

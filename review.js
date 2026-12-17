@@ -35,7 +35,7 @@ const TrainingReview = (() => {
     const reset = () => {
       epoch++;
       clear();
-      panel.open = links.open = false;
+      panel.open = links.open = el('connectionHelp').open = false;
       el('grants').textContent = info.textContent = '';
     };
     async function load() {
@@ -68,21 +68,67 @@ const TrainingReview = (() => {
         message.textContent = '選択した内容をコピーしてください。';
       }
     }
+    el('bodySharing').onclick = () => {
+      if (!owner()) return;
+      panel.open = links.open = true;
+      el('cloudDialog').showModal();
+      links.scrollIntoView({ block: 'start' });
+    };
+    function sharing(user, values = {}) {
+      return request(user, 'rpc/measurement_sharing', {
+        method: 'POST', body: JSON.stringify(values), cache: 'no-store',
+      });
+    }
     async function grants() {
       const user = owner(), id = ++epoch;
       const current = () => owner() === user && epoch === id && links.open;
       el('grants').textContent = info.textContent = '';
       if (!user || !links.open) return;
       try {
-        const { data, error } = await oauth().listGrants();
+        info.textContent = '接続を確認中…';
+        const [{ data, error }, settings] = await Promise.all([
+          oauth().listGrants(), sharing(user).catch(() => null),
+        ]);
         if (!current()) return;
         if (error || !Array.isArray(data)) throw Error();
-        if (!data.length) info.textContent = '許可済みの接続はありません。';
+        info.textContent = data.length ? '' : '接続がありません。先に下の「接続方法」から連携してください。';
+        el('connectionHelp').open = !data.length;
         for (const grant of data) {
+          const client = grant.client;
+          const name = (client.name || '接続') + '（ID末尾 ' + client.id.slice(-6) + '）';
+          const setting = Array.isArray(settings) && settings.find(entry => entry.client === client.id);
+          const section = document.createElement('section');
+          const title = document.createElement('strong');
+          title.textContent = name + (setting ? (setting.enabled ? ' · 共有中' : ' · オフ') : '');
+          const actions = document.createElement('div');
+          actions.className = 'row wrap';
           const button = document.createElement('button');
-          button.textContent = (grant.client.name || '接続') + ' の許可を取り消す';
+          button.className = 'text-button danger';
+          button.textContent = '接続を解除';
+          if (setting) {
+            const toggle = document.createElement('button');
+            toggle.textContent = setting.enabled ? '体組成の共有を停止' : '体組成の共有を許可';
+            toggle.onclick = async () => {
+              if (!current() || toggle.disabled) return;
+              const allow = !setting.enabled;
+              if (allow && !confirm(name + ' に過去と今後の測定日・体重・体脂肪率・筋肉量の読み取りを許可しますか？')) return;
+              toggle.disabled = button.disabled = true;
+              try {
+                const updated = await sharing(user, { p_consent: setting.consent, p_allow: allow });
+                if (!current()) return;
+                if (!updated.some(entry => entry.consent === setting.consent && entry.enabled === allow)) throw Error();
+                await grants();
+              } catch {
+                if (current()) {
+                  info.textContent = '変更結果を確認できません。画面を開き直して確認してください。';
+                  button.disabled = false;
+                }
+              }
+            };
+            actions.append(toggle);
+          } else info.textContent = '体組成の共有状態を確認できません。画面を開き直してください。';
           button.onclick = async () => {
-            if (!current() || !confirm('この接続からの読み取りを停止しますか？')) return;
+            if (!current() || !confirm('この接続を解除して、筋トレと体組成の両方の読み取りを停止しますか？')) return;
             button.disabled = true;
             try {
               const result = await oauth().revokeGrant({ clientId: grant.client.id });
@@ -90,7 +136,9 @@ const TrainingReview = (() => {
               if (current()) await grants();
             } catch { if (current()) { info.textContent = '取り消せませんでした。'; button.disabled = false; } }
           };
-          el('grants').append(button);
+          actions.append(button);
+          section.append(title, actions);
+          el('grants').append(section);
         }
       } catch { if (current()) info.textContent = '接続状況を確認できませんでした。'; }
     }

@@ -36,7 +36,7 @@ Authentication → Emails → Invite user に `templates/invite-user.html` を�
 6. 記録したいブラウザーまたはホーム画面アプリで既存の公開URLを開き、「コードを送る」を押します。メールに届いた数字を、そのアプリの「確認コード」に入力します。メールを読むブラウザーは問いません。既存の端末記録を同期したい場合は、その記録があるブラウザーからログインします。
 7. 端末の実際の記録と、同期後のtraining_itemsを照合します。検証用の記録を本人の記録として残さないようにします。
 
-GitHub PagesのURLを維持することで、同じブラウザーの既存localStorageを読み込めます。初回ログインで履歴・入力途中の下書き・変更済みメニューが同期されます。旧キーと端末内の既存データは削除しません。体組成・体調メモなど、画面から除いた項目はクラウドへ送りません。
+GitHub PagesのURLを維持することで、同じブラウザーの既存localStorageを読み込めます。初回ログインで履歴・入力途中の下書き・変更済みメニューが同期されます。旧キーと端末内の既存データは削除しません。旧端末に残っている体組成・体調メモなどはクラウドへ送りません。
 
 ## 保存と競合の扱い
 
@@ -72,6 +72,14 @@ Supabase連携の読み取り機能で、対象プロジェクトのtraining_log
 - [Redirect URL](https://supabase.com/docs/guides/auth/redirect-urls)
 - [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
 - [JavaScript SDK](https://supabase.com/docs/reference/javascript/installing)
+
+## 体組成の共有
+
+body_measurements と measurement_sharing の順に適用し、training-log 関数とアプリを更新します。新しい「体組成」で保存した測定値が対象です。既存の接続も初期状態では読み取れません。
+
+アプリの「体組成」→「ChatGPTとの共有」で、本人が接続名とクライアントID末尾を確認して「体組成の共有を許可」を押します。ChatGPTの接続詳細で更新した後、新しいチャットで「トレーニング記録から今週の体重と体組成を読み取って」と依頼します。read_my_measurements は両端を含む最大31日分の測定日、体重（kg）、体脂肪率（%）、筋肉量（kg）を返し、未測定の項目は null です。
+
+「体組成の共有を停止」で測定値だけを停止できます。「接続を解除」は筋トレも含めて停止します。解除後に再連携した場合は、改めて体組成の共有を許可してください。過去に取得したチャットの内容は残ります。
 
 ## ChatGPT で振り返る
 

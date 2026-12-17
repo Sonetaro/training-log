@@ -152,6 +152,11 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 #review p { margin: 6px 0 12px; }
 #review textarea, #review input { margin-bottom: 8px; }
 #grants { overflow-wrap: anywhere; }
+#grants section { padding: 12px 0; border-bottom: 1px solid var(--line); }
+#grants .row { gap: 6px; margin-top: 8px; }
+#grants button { font-size: .8125rem; padding: 6px 8px; }
+#bodySharing { padding-left: 0; margin-bottom: 12px; }
+#connectionHelp { margin-top: 8px; }
 
 .body-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .body-fields input { margin-top: 6px; text-align: center; font-variant-numeric: tabular-nums; }
