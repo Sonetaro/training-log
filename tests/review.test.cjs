@@ -55,16 +55,16 @@ test('consent checks both callbacks and requests only explicit decisions', async
     const auth={
       signInWithOtp:async opts=>{assert.equal(opts.options.shouldCreateUser,false);return {};},
       verifyOtp:async()=>({data:{session:{user}}}),
-      oauth:{getAuthorizationDetails:async()=>({data:{user,authorization_id:id,redirect_uri:uri}})}
+      oauth:{getAuthorizationDetails:async()=>({data:{user,client:{id:'client'},authorization_id:id,redirect_uri:uri}})}
     };
     for (const name of ['approve','deny']) auth.oauth[name+'Authorization']=async (value,opts)=>{
       assert.equal(value,id);assert.equal(opts.skipBrowserRedirect,true);
-      called=name;return {data:{redirect_url:returned+'?state=example'}};
+      called=name;return {data:{redirect_url:returned+'?state=example&'+(name==='approve'?'code=test':'error=access_denied')}};
     };
     const window={};window.top=window;
     vm.runInNewContext(fs.readFileSync(require.resolve('../consent.js'),'utf8'),{
       window,URLSearchParams,URL,document:{getElementById:el},location:{search:'?authorization_id='+id,replace:url=>{destination=url;}},
-      TrainingCloudConfig:{},supabase:{createClient:()=>({auth})},setTimeout(){}});
+      TrainingCloudConfig:{},supabase:{createClient:()=>({auth,rpc:async()=>({data:called==='approve'?[{client:'client',consent:'grant',enabled:true}]:[]})})},setTimeout(){}});
     const event={preventDefault(){}};
     el('email').value=user.email;
     await el('login').onsubmit(event);
@@ -72,6 +72,6 @@ test('consent checks both callbacks and requests only explicit decisions', async
     assert.equal(called,undefined);
     await el(button).onclick();
     assert.equal(called,uri!==callback ? undefined : button==='allow' ? 'approve' : 'deny');
-    assert.equal(destination,uri===callback && returned===callback ? callback+'?state=example' : undefined);
+    assert.equal(destination,uri===callback && returned===callback ? callback+'?state=example&'+(button==='allow'?'code=test':'error=access_denied') : undefined);
   }
 });

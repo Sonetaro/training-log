@@ -14,7 +14,7 @@
   <script src="model.js?v=20261217-assist" defer></script>
   <script src="cloud-config.js" defer></script>
   <script src="sync.js?v=20261217-csv" defer></script>
-  <script src="review.js?v=20261217-assist" defer></script>
+  <script src="review.js?v=20261217-menus" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
@@ -154,6 +154,7 @@
       <details id="trainingMenus">
       <summary>トレーニングメニュー</summary>
       <p class="muted">新しい記録と未入力の下書きに反映します。入力済みの記録はそのまま残ります。</p>
+      <button type="button" id="menuAccess" class="text-button">ChatGPTの編集権限</button>
       <form id="menuForm">
         <h3>ローテーション</h3>
         <p class="muted">同じメニューを何度でも選べます。順番を変えると次回は先頭から始まります。</p>
@@ -194,9 +195,11 @@
         <div class="row wrap"><button id="copyReview" class="primary">記録をコピー</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPTを開く</a></div>
       </div>
       <details id="connections">
-        <summary>ChatGPTから直接読み取る</summary>
+        <summary>ChatGPTとの接続と権限</summary>
         <h3>体組成の読み取り</h3>
-        <p class="muted">初期設定はオフです。許可した接続だけが、過去と今後の測定日・体重・体脂肪率・筋肉量を1回につき最大31日分読み取れます。共有を停止しても、取得済みの内容はチャットに残ります。</p>
+        <p class="muted">新規連携では体組成の共有にチェックが入っています。許可した接続は、過去と今後の測定日・体重・体脂肪率・筋肉量を1回につき最大31日分読み取れます。共有を停止しても、取得済みの内容はチャットに残ります。</p>
+        <h3>メニュー編集</h3>
+        <p class="muted">初期設定はオフです。許可すると、ChatGPTで分割法・種目・セット数・補助重量・順番を確認して変更できます。変更案を確認してから反映してください。過去の記録は変わりません。</p>
         <p id="connectionStatus" class="muted" role="status"></p>
         <div id="grants"></div>
         <details id="connectionHelp">
@@ -207,7 +210,7 @@
         <ol class="muted">
           <li>「OAuthの詳細設定」で「ユーザー定義の OAuth クライアント」を選び、表示されたコールバック URL をアプリの管理者に伝えます。</li>
           <li>管理者から受け取ったクライアント ID を入力し、トークンの認証方法に「none」を選びます。シークレット欄は空欄です。</li>
-          <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認して読み取りを許可します。</li>
+          <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認し、共有する項目を確認して読み取りを許可します。</li>
         </ol>
         <p class="muted">体組成を取得できない場合は、ChatGPTで「トレーニング記録」の接続を更新し、新しいチャットでお試しください。</p>
         </details>

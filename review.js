@@ -70,14 +70,14 @@ const TrainingReview = (() => {
         message.textContent = '選択した内容をコピーしてください。';
       }
     }
-    el('bodySharing').onclick = () => {
-      if (!owner()) return;
+    el('menuAccess').onclick = el('bodySharing').onclick = () => {
+      if (!owner()) { el('cloudAction').click(); return; }
       panel.open = links.open = true;
       el('cloudDialog').showModal();
       links.scrollIntoView({ block: 'start' });
     };
-    function sharing(user, values = {}) {
-      return request(user, 'rpc/measurement_sharing', {
+    function sharing(user, route, values = {}) {
+      return request(user, 'rpc/' + route, {
         method: 'POST', body: JSON.stringify(values), cache: 'no-store',
       });
     }
@@ -88,8 +88,9 @@ const TrainingReview = (() => {
       if (!user || !links.open) return;
       try {
         info.textContent = '接続を確認中…';
-        const [{ data, error }, settings] = await Promise.all([
-          oauth().listGrants(), sharing(user).catch(() => null),
+        const [{ data, error }, settings, menus] = await Promise.all([
+          oauth().listGrants(), sharing(user, 'measurement_sharing').catch(() => null),
+          sharing(user, 'menu_edit_access').catch(() => null),
         ]);
         if (!current()) return;
         if (error || !Array.isArray(data)) throw Error();
@@ -99,26 +100,34 @@ const TrainingReview = (() => {
           const client = grant.client;
           const name = (client.name || '接続') + '（ID末尾 ' + client.id.slice(-6) + '）';
           const setting = Array.isArray(settings) && settings.find(entry => entry.client === client.id);
+          const editing = Array.isArray(menus) && menus.find(entry => entry.client === client.id);
           const section = document.createElement('section');
           const title = document.createElement('strong');
-          title.textContent = name + (setting ? (setting.enabled ? ' · 共有中' : ' · オフ') : '');
+          title.textContent = name;
+          const state = document.createElement('p');
+          state.className = 'muted';
+          const describe = item => !item ? '確認できません' : item.enabled ? 'オン' : 'オフ';
+          state.textContent = '体組成の共有 ' + describe(setting) + ' ／ メニュー編集 ' + describe(editing);
           const actions = document.createElement('div');
           actions.className = 'row wrap';
           const button = document.createElement('button');
           button.className = 'text-button danger';
           button.textContent = '接続を解除';
-          if (setting) {
+          const controls = [button];
+          function addToggle(entry, route, label, question) {
+            if (!entry) return;
             const toggle = document.createElement('button');
-            toggle.textContent = setting.enabled ? '体組成の共有を停止' : '体組成の共有を許可';
+            controls.push(toggle);
+            toggle.textContent = label + (entry.enabled ? 'を停止' : 'を許可');
             toggle.onclick = async () => {
               if (!current() || toggle.disabled) return;
-              const allow = !setting.enabled;
-              if (allow && !confirm(name + ' に過去と今後の測定日・体重・体脂肪率・筋肉量の読み取りを許可しますか？')) return;
-              toggle.disabled = button.disabled = true;
+              const allow = !entry.enabled;
+              if (allow && !confirm(name + question)) return;
+              controls.forEach(control => { control.disabled = true; });
               try {
-                const updated = await sharing(user, { p_consent: setting.consent, p_allow: allow });
+                const updated = await sharing(user, route, { p_consent: entry.consent, p_allow: allow });
                 if (!current()) return;
-                if (!updated.some(entry => entry.consent === setting.consent && entry.enabled === allow)) throw Error();
+                if (!updated.some(item => item.client === client.id && item.consent === entry.consent && item.enabled === allow)) throw Error();
                 await grants();
               } catch {
                 if (current()) {
@@ -128,10 +137,13 @@ const TrainingReview = (() => {
               }
             };
             actions.append(toggle);
-          } else info.textContent = '体組成の共有状態を確認できません。画面を開き直してください。';
+          }
+          addToggle(setting,'measurement_sharing','体組成の共有',' に過去と今後の測定日・体重・体脂肪率・筋肉量の読み取りを許可しますか？');
+          addToggle(editing,'menu_edit_access','メニュー編集',' にメニューの読み取りと変更を許可しますか？ 分割法、種目の追加・削除、セット数、補助重量、順番を変更できます。過去の記録は変更できません。');
+          if (!setting || !editing) info.textContent = '一部の権限を確認できません。画面を開き直してください。';
           button.onclick = async () => {
-            if (!current() || !confirm('この接続を解除して、筋トレと体組成の両方の読み取りを停止しますか？')) return;
-            button.disabled = true;
+            if (!current() || !confirm('この接続を解除して、記録の読み取りとメニュー編集を停止しますか？')) return;
+            controls.forEach(control => { control.disabled = true; });
             try {
               const result = await oauth().revokeGrant({ clientId: grant.client.id });
               if (result.error) throw Error();
@@ -139,7 +151,7 @@ const TrainingReview = (() => {
             } catch { if (current()) { info.textContent = '取り消せませんでした。'; button.disabled = false; } }
           };
           actions.append(button);
-          section.append(title, actions);
+          section.append(title, actions, state);
           el('grants').append(section);
         }
       } catch { if (current()) info.textContent = '接続状況を確認できませんでした。'; }

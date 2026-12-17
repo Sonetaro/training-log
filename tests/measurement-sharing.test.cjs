@@ -6,7 +6,40 @@ const { PGlite } = require(process.env.PGLITE_MODULE || '@electric-sql/pglite');
 const vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-test('measurement reads require separate, current consent for this user, client and session', async () => {
+const callback = 'https://chatgpt.com/connector/oauth/test';
+async function consentPage({client, rpc, approve, automatic=false, redirect=callback+'?code=example'}) {
+  const nodes = {};
+  const el = id => nodes[id] ||= {hidden:true,value:'',focus(){}};
+  const id = crypto.randomUUID(), user = {id:'owner',email:'test@example.invalid'};
+  const page = {el,approvals:0};
+  const auth = {
+    signInWithOtp:async()=>({}),
+    verifyOtp:async()=>({data:{session:{user}}}),
+    oauth:{
+      getAuthorizationDetails:async()=>({data:automatic ? {redirect_url:redirect} :
+        {user,client:{id:client,name:'Test'},authorization_id:id,redirect_uri:callback}}),
+      approveAuthorization:async()=>{
+        page.approvals++;
+        await approve?.();
+        return {data:{redirect_url:redirect}};
+      },
+      denyAuthorization:async()=>({data:{redirect_url:callback+'?error=access_denied'}})
+    }
+  };
+  const window={};window.top=window;
+  vm.runInNewContext(read('consent.js'),{
+    window,URLSearchParams,URL,document:{getElementById:el},setTimeout(){},
+    location:{search:'?authorization_id='+id,replace:url=>{page.redirect=url;}},
+    TrainingCloudConfig:{},supabase:{createClient:()=>({auth,rpc})}
+  });
+  const event={preventDefault(){}};
+  el('email').value=user.email;
+  await el('login').onsubmit(event);
+  await el('verify').onsubmit(event);
+  return page;
+}
+
+test('measurement reads require current consent for this user, client and session', async () => {
   const db = new PGlite();
   const [alice,bob,client,second,app,appBob,session,other,bobSession,grant,grant2,grantBob] =
     Array.from({length:12}, () => crypto.randomUUID());
@@ -52,7 +85,28 @@ test('measurement reads require separate, current consent for this user, client 
     assert.equal((await share()).filter(x=>x.enabled).length,0);
     await assert.rejects(share(grantBob,true),/Consent required/);
     await assert.rejects(db.query('select * from training_private.measurement_grants'),/permission denied/);
-    assert.deepEqual((await share(grant,true)).filter(x=>x.enabled),[{client,consent:grant,enabled:true}]);
+    // Drive the actual consent page against the local database. OAuth approval
+    // creates a new consent. No measurements may be read before that step.
+    await db.exec('reset role');
+    await db.query('delete from auth.oauth_consents where id=$1',[grant]);
+    await login(alice,app);
+    const page = await consentPage({
+      client,
+      rpc:async(name,params)=>{
+        assert.equal(name,'measurement_sharing');
+        return {data:await share(params.p_consent,params.p_allow)};
+      },
+      approve:async()=>{
+        await db.exec('reset role');
+        await db.query('insert into auth.oauth_consents values ($1,$2,$3,now(),null)',[grant,alice,client]);
+        await login(alice,app);
+      }
+    });
+    assert.equal(page.el('shareMeasurements').checked,true);
+    assert.deepEqual((await share()).filter(x=>x.enabled),[]);
+    await page.el('allow').onclick();
+    assert.equal(page.redirect,callback+'?code=example');
+    assert.deepEqual((await share()).filter(x=>x.enabled),[{client,consent:grant,enabled:true}]);
     await assert.rejects(get(),/consent required/);
     for (const ids of [[bob,bobSession,client],[alice,other,second],[alice,other,client],[bob,session,client]]) {
       await login(...ids);
@@ -97,14 +151,14 @@ test('MCP isolates body queries from workouts and only returns approved fields',
   let serve;
   vm.runInNewContext(source,{
     Deno:{serve:fn=>{serve=fn;}},pipeline:(_,fn)=>fn,withOAuthProtectedResource(){},withSupabase(){},
-    z:{strictObject:obj=>obj,iso:{date(){}}},
+    z:require('zod').z,
     McpServer:class { registerTool(name,info,fn){tools[name]={info,fn};} },
     createMcpHandler:setup=>{setup();return {fetch:async()=>new Response()};},
   });
   const response = await serve({},{supabase});
   assert.equal(response.headers.get('Cache-Control'),'private, no-store');
   const {info,fn} = tools.read_my_measurements;
-  assert.deepEqual(Object.keys(info.inputSchema),['from','to']);
+  assert.deepEqual(Object.keys(info.inputSchema.shape),['from','to']);
   assert.equal(info.annotations.readOnlyHint,true);
   const dates={from:'2026-12-01',to:'2026-12-31'};
   assert.equal((await fn({...dates,to:'2027-01-01'})).isError,true);
@@ -138,7 +192,7 @@ test('the connected user can explicitly opt in and stop sharing without revoking
   global.document={createElement:()=>new Element()};
   const elements={};
   const element=id=>elements[id] ||= new Element();
-  let allowed=false, confirmed=false, revoked=false;
+  let allowed=false, confirmed=false, revoked=false, editing=false;
   global.confirm=()=>confirmed;
   const updates=[];
   try {
@@ -148,6 +202,14 @@ test('the connected user can explicitly opt in and stop sharing without revoking
     });
     const request=async(user,route,opts)=>{
       assert.equal(user,'alice');
+      if (route==='rpc/menu_edit_access') {
+        const params=JSON.parse(opts.body);
+        if ('p_allow' in params) {
+          assert.deepEqual(params,{p_consent:'grant',p_allow:!editing});
+          editing=params.p_allow;
+        }
+        return [{client:'client',consent:'grant',enabled:editing}];
+      }
       assert.equal(route,'rpc/measurement_sharing');
       const body=JSON.parse(opts.body);
       if ('p_allow' in body){
@@ -171,10 +233,124 @@ test('the connected user can explicitly opt in and stop sharing without revoking
     await toggle().onclick();
     assert.deepEqual(updates,[true,false]);
     assert.equal(revoked,false);
+    const menuToggle=()=>element('grants').children[0].children[1].children[1];
+    element('menuAccess').onclick();
+    await element('connections').ontoggle();
+    assert.equal(menuToggle().textContent,'メニュー編集を許可');
+    confirmed=false;
+    await menuToggle().onclick();
+    assert.equal(editing,false);
+    confirmed=true;
+    await menuToggle().onclick();
+    assert.equal(editing,true);
+    assert.equal(menuToggle().textContent,'メニュー編集を停止');
+    await menuToggle().onclick();
+    assert.equal(editing,false);
+    assert.deepEqual(updates,[true,false]);
     const stale=toggle();
     ui.reset();
     await stale.onclick();
     assert.deepEqual(updates,[true,false]);
     assert.equal(element('grants').children.length,0);
   } finally { delete global.document; delete global.confirm; }
+});
+
+function mockSharing(initial) {
+  const state = {current:initial, writes:[],reads:0};
+  const options = {
+    client:'target',
+    approve:async()=>{state.current ??= false;},
+    rpc:async(name,params)=>{
+      if (name!=='measurement_sharing' || state.fail) return {error:{}};
+      if ('p_allow' in params) {
+        state.writes.push({...params});
+        if (state.failWrite) return {error:{}};
+        state.current=params.p_allow;
+      } else state.reads++;
+      const data = [{client:'unrelated',consent:'other',enabled:true}];
+      if (state.current!==undefined) data.push({client:'target',consent:state.consent || 'this-grant',enabled:state.current});
+      return {data};
+    }
+  };
+  return {state,options};
+}
+
+test('new connections default on, support workouts alone, and require an explicit approval',async()=>{
+  for (const decision of ['both','workouts','deny']) {
+    const {state,options}=mockSharing();
+    const page=await consentPage(options);
+    const box=page.el('shareMeasurements');
+    assert.equal(box.checked,true);
+    assert.match(page.el('allow').textContent,/筋トレと体組成/);
+    assert.deepEqual(state.writes,[]);
+    if (decision==='workouts') {
+      box.checked=false;box.onchange();
+      assert.match(page.el('allow').textContent,/筋トレのみ/);
+    }
+    await page.el(decision==='deny'?'deny':'allow').onclick();
+    assert.equal(page.redirect,callback+(decision==='deny'?'?error=access_denied':'?code=example'));
+    assert.deepEqual(state.writes,decision==='both'?[{p_consent:'this-grant',p_allow:true}]:[]);
+  }
+});
+
+test('existing choices, automatic redirects and concurrent opt-outs remain intact',async()=>{
+  for (const initial of [true,false]) {
+    const {state,options}=mockSharing(initial);
+    const page=await consentPage(options);
+    assert.equal(page.el('shareMeasurements').checked,initial);
+    await page.el('allow').onclick();
+    assert.equal(page.redirect,callback+'?code=example');
+    assert.deepEqual(state.writes,[]);
+    const reads=state.reads;
+    const automatic=await consentPage({...options,automatic:true});
+    assert.equal(automatic.redirect,callback+'?code=example');
+    assert.equal(state.reads,reads);
+  }
+  const {state,options}=mockSharing(true);
+  const page=await consentPage(options);
+  state.current=false;
+  await page.el('allow').onclick();
+  assert.equal(page.approvals,0);
+  assert.equal(page.el('shareMeasurements').checked,false);
+  assert.deepEqual(state.writes,[]);
+});
+
+test('sharing requires a valid approval and matching client, and recovery never repeats OAuth',async()=>{
+  for(const redirect of [callback+'?error=access_denied',callback+'?state=only','https://chatgpt.com/connector/oauth/other?code=test']) {
+    const {state,options}=mockSharing();
+    const page=await consentPage({...options,redirect});
+    await page.el('allow').onclick();
+    assert.deepEqual(state.writes,[]);
+  }
+  const {state,options}=mockSharing();
+  state.fail=true;
+  const page=await consentPage(options);
+  assert.equal(page.el('permission').hidden,true);
+  assert.equal(page.el('retrySharing').hidden,false);
+  state.fail=false;
+  await page.el('retrySharing').onclick();
+  state.failWrite=true;
+  await page.el('allow').onclick();
+  assert.equal(page.redirect,undefined);
+  assert.equal(page.el('retrySharing').hidden,false);
+  state.failWrite=false;
+  await page.el('retrySharing').onclick();
+  assert.equal(page.approvals,1);
+  assert.equal(page.redirect,callback+'?code=example');
+  assert.equal(state.current,true);
+  const replaced=mockSharing();
+  replaced.state.failWrite=true;
+  const retry=await consentPage(replaced.options);
+  await retry.el('allow').onclick();
+  replaced.state.consent='different-grant';
+  replaced.state.failWrite=false;
+  await retry.el('retrySharing').onclick();
+  assert.equal(replaced.state.current,false);
+  assert.equal(retry.redirect,undefined);
+  assert.equal(replaced.state.writes.length,1);
+  const missing=mockSharing();
+  const noMatch=await consentPage({...missing.options,approve:undefined});
+  await noMatch.el('allow').onclick();
+  assert.equal(noMatch.redirect,undefined);
+  assert.deepEqual(missing.state.writes,[]);
 });

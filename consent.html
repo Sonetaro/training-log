@@ -6,10 +6,10 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://mmaecwtqowgjimrlfdte.supabase.co; base-uri 'none'; form-action 'none'">
   <title>ChatGPTとの接続 · トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261211-review">
+  <link rel="stylesheet" href="styles.css?v=20261217-csv">
   <script src="cloud-config.js" defer></script>
   <script src="vendor/supabase-2.120.0.js" defer></script>
-  <script src="consent.js?v=20261211-review" defer></script>
+  <script src="consent.js?v=20261217-sharing" defer></script>
 </head>
 <body>
   <main>
@@ -28,12 +28,16 @@
     <p id="message" role="status" class="muted"></p>
     <section id="permission" hidden>
       <h2 id="account"></h2>
-      <p>許可すると、ChatGPTは同期済みの過去と今後のトレーニング記録を、1回につき最大31日分読み取れます。日付、メニュー名、種目、セット、重量、回数、記録時刻が対象です。記録の変更や削除はできません。</p>
-      <p>体重・体脂肪率・筋肉量の読み取りには、アプリの「体組成」→「ChatGPTとの共有」で別途許可が必要です。</p>
+      <p id="connectionName" class="muted"></p>
+      <p>ChatGPTにトレーニングの日付・メニュー名・種目・セット・重量・回数・記録時刻の読み取りを許可します。</p>
+      <label class="checkbox"><input id="shareMeasurements" type="checkbox" aria-describedby="sharingDetails"><strong>体重・体脂肪率・筋肉量も共有する</strong></label>
+      <p id="sharingDetails" class="muted">チェックを外すと、測定日と体組成は共有されません。後から「体組成」→「ChatGPTとの共有」で変更できます。</p>
+      <p>対象は同期済みの過去と今後の記録です。1回につき最大31日分を読み取れます。記録の変更や削除はできません。メニューの編集は連携後にアプリの「設定」で別途許可できます。</p>
       <p id="scopes" class="muted"></p>
       <p class="muted">アプリの「同期済み」から、いつでも許可を取り消せます。取得済みのチャットには記録が残ります。</p>
-      <div class="row wrap"><button id="allow" class="primary">読み取りを許可</button><button id="deny">許可しない</button></div>
+      <div class="row wrap"><button id="allow" class="primary" disabled>読み取りを許可</button><button id="deny">許可しない</button></div>
     </section>
+    <button id="retrySharing" hidden>共有設定を再確認</button>
   </main>
 </body>
 </html>
