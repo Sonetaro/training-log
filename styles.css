@@ -111,7 +111,13 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 
 .sync-status { font-size: .75rem; font-weight: 400; text-align: right; max-width: 48%; }
 #cloudLoginForm button, #cloudCodeForm button { margin-top: 16px; }
-#cloudCodeForm { margin-top: 20px; }
+#invitations { margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+#invitations summary { color: var(--accent); font-weight: 550; padding: 12px 0; }
+#invitations summary::after { content: "＋"; float: right; }
+#invitations[open] > summary::after, #inviteAccess[open] > summary::after { content: "−"; }
+#invitations form button { margin: 12px 0; }
+#inviterList span, #inviteMessage { overflow-wrap: anywhere; }
+#inviterList button { flex: none; }
 #cloudMessage, #cloudEmailDisplay { overflow-wrap: anywhere; }
 #cloudConflict { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 20px; }
 #cloudConflict h4 { font-size: .875rem; margin: 16px 0 6px; }

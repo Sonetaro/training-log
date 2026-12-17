@@ -9,14 +9,15 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/barbell-32.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261211-review">
+  <link rel="stylesheet" href="styles.css?v=20261217-invite">
   <script src="config.js?v=20261211-review" defer></script>
   <script src="model.js?v=20261211-review" defer></script>
   <script src="cloud-config.js" defer></script>
   <script src="sync.js?v=20261211-review" defer></script>
   <script src="review.js?v=20261211-review" defer></script>
-  <script src="cloud.js?v=20261211-review" defer></script>
-  <script src="app.js?v=20261211-review" defer></script>
+  <script src="invites.js?v=20261217-invite" defer></script>
+  <script src="cloud.js?v=20261217-invite" defer></script>
+  <script src="app.js?v=20261217-invite" defer></script>
 </head>
 <body>
   <main>
@@ -24,7 +25,7 @@
     <nav class="tabs" aria-label="メインメニュー">
       <button data-tab="record" class="active" aria-current="page">記録</button>
       <button data-tab="history">履歴</button>
-      <button data-tab="settings">メニュー</button>
+      <button data-tab="settings">設定</button>
     </nav>
     <p id="warning" class="notice" role="alert" hidden></p>
     <section id="record">
@@ -52,6 +53,25 @@
       <div id="historyList"></div>
     </section>
     <section id="settings" hidden>
+      <details id="invitations" hidden>
+        <summary>友人を招待</summary>
+        <form id="inviteForm">
+          <label for="inviteEmail">友人のメールアドレス</label>
+          <input id="inviteEmail" type="email" autocomplete="off" maxlength="254" required>
+          <button class="primary" type="submit">招待メールを送る</button>
+        </form>
+        <details id="inviteAccess" hidden>
+          <summary>招待権限を管理</summary>
+          <div id="inviterList"></div>
+          <form id="grantForm">
+            <label for="grantEmail">登録済みのメールアドレス</label>
+            <input id="grantEmail" type="email" autocomplete="off" maxlength="254" required>
+            <button type="submit">招待権限を付与</button>
+          </form>
+        </details>
+        <p id="inviteMessage" class="muted" role="status"></p>
+      </details>
+      <p id="inviteError" class="muted" role="status" hidden>招待権限を確認できませんでした。<button id="retryInvites" class="text-button">再試行</button></p>
       <h2>トレーニングメニュー</h2>
       <p class="muted">新しい記録と未入力の下書きに反映します。入力済みの記録はそのまま残ります。</p>
       <form id="menuForm">
@@ -69,14 +89,16 @@
   <dialog id="cloudDialog" aria-labelledby="cloudTitle">
     <div class="row between"><h2 id="cloudTitle">記録の同期</h2><button id="closeCloud" aria-label="同期画面を閉じる">閉じる</button></div>
     <form id="cloudLoginForm">
-      <p class="muted">ログインすると、この端末の記録とメニューを自分のクラウドへ同期します。</p>
-      <p id="cloudLoginHelp" class="muted">メールに届く数字のコードを、この画面に入力してください。</p>
+      <p id="cloudLoginHelp" class="muted">初めての方は、招待メールの宛先と確認コードを入力してください。</p>
       <label for="cloudEmail">メールアドレス</label><input id="cloudEmail" type="email" autocomplete="email" aria-describedby="cloudLoginHelp" required>
-      <button id="sendLogin" type="submit">コードを送る</button>
     </form>
     <form id="cloudCodeForm">
       <label for="cloudCode">確認コード</label><input id="cloudCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required>
-      <button id="verifyLogin" class="primary" type="submit">ログイン</button>
+      <div class="row wrap">
+        <button id="verifyLogin" class="primary" type="submit">登録・ログイン</button>
+        <button id="sendLogin" class="text-button" type="submit" form="cloudLoginForm">コードを送る</button>
+      </div>
+      <p class="muted">登録済みでコードが必要な方は「コードを送る」を押してください。ログインすると、この端末の記録とメニューを同期します。</p>
     </form>
     <div id="cloudSignedIn" hidden><p id="cloudEmailDisplay" class="muted"></p><button id="cloudSignOut" class="text-button">ログアウト</button></div>
     <p id="cloudMessage" class="muted" role="status"></p>

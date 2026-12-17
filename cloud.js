@@ -65,15 +65,32 @@ const TrainingCloud = (() => {
       if (!row || row.user_id !== userId || !Number.isSafeInteger(row.revision) || row.revision < 1 || typeof row.deleted !== 'boolean' || (row.deleted ? row.payload !== null : !TrainingSync.validPayload(row.item_key, row.payload, model))) throw Error('同期データの形式を確認できません。');
       return row;
     };
-    async function request(userId, path, options = {}) {
+    async function authenticatedFetch(userId, path, options) {
       const { data, error } = await client.auth.getSession();
       if (error || !data.session || data.session.user.id !== userId || !session || session.user.id !== userId || stopped || blocked()) throw Error('ログインを確認してください。');
-      const response = await timeoutFetch(config.url + '/rest/v1/' + path, {
+      return timeoutFetch(config.url + path, {
         ...options,
         headers: { apikey: config.publishableKey, Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' },
       });
+    }
+    async function request(userId, path, options = {}) {
+      const response = await authenticatedFetch(userId, '/rest/v1/' + path, options);
       if (!response.ok) throw Error('Cloud request failed: ' + response.status);
       return response.json();
+    }
+    const invitations = createInvitations({
+      element,
+      async request(body) {
+        const response = await authenticatedFetch(session?.user.id, '/functions/v1/friend-invites', {
+          method: 'POST', body: JSON.stringify(body),
+        });
+        const result = await response.json();
+        if (!response.ok && !result.error) throw Error('Invitation request failed');
+        return result;
+      },
+    });
+    function showInvites() {
+      if (session && !stopped && !blocked()) return invitations.refresh();
     }
     const review = TrainingReview.create({
       element, model, config, request,
@@ -135,7 +152,8 @@ const TrainingCloud = (() => {
     async function useSession(next) {
       if (stopped) return;
       try {
-        if (session?.user.id !== next?.user.id) review.reset();
+        const changedUser = session?.user.id !== next?.user.id;
+        if (changedUser) { review.reset(); invitations.reset(); }
         engine.bind(next?.user.id || null);
         session = next;
         element('cloudLoginForm').hidden = !!next;
@@ -143,12 +161,14 @@ const TrainingCloud = (() => {
         element('cloudSignedIn').hidden = !next;
         element('review').hidden = !next || blocked();
         element('cloudEmailDisplay').textContent = next?.user.email || '';
+        if (changedUser && !element('settings').hidden) void showInvites();
         if (next) { element('cloudCode').value = ''; lastError = ''; schedule(0); }
         else { clearTimeout(retryTimer); setStatus('ログインして同期'); }
       } catch (error) {
         engine.bind(null);
         session = null;
         review.reset();
+        invitations.reset();
         element('review').hidden = true;
         lastError = error.message;
         setStatus('接続先の確認');
@@ -169,11 +189,23 @@ const TrainingCloud = (() => {
           engine = new TrainingSync.Engine({ project: config.url, meta, read, apply, canApply, saveMeta: value => localStorage.setItem(metaKey, JSON.stringify(value)), transport, onStatus: setStatus });
           const library = await loadLibrary();
           client = library.createClient(config.url, config.publishableKey, { auth: { storageKey: 'ab-training-auth-' + new URL(config.url).hostname, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: authFlowForUrl(window.location.href) }, global: { fetch: timeoutFetch } });
-          client.auth.onAuthStateChange((event, next) => { if (engine.userId && next?.user.id !== engine.userId) { engine.bind(null); session = null; review.reset(); element('review').hidden = true; } setTimeout(() => { void useSession(next); }, 0); });
+          client.auth.onAuthStateChange((event, next) => {
+            if (engine.userId && next?.user.id !== engine.userId) {
+              engine.bind(null);
+              session = null;
+              review.reset();
+              invitations.reset();
+              element('review').hidden = true;
+            }
+            setTimeout(() => { void useSession(next); }, 0);
+          });
           const { data, error } = await client.auth.getSession();
           if (error) throw error;
           initialized = true;
           await useSession(data.session);
+          if (!data.session && new URL(window.location.href).searchParams.get('invite') === '1') {
+            element('cloudDialog').showModal();
+          }
           pullTimer = setInterval(() => { if (!document.hidden) void sync(); }, 30000);
         } catch (error) {
           lastError = error instanceof SyntaxError || !engine ? '同期情報を読み込めません。記録を保護するため同期を停止しています。' : 'ログイン機能を読み込めませんでした。接続を確認して再試行してください。';
@@ -188,6 +220,12 @@ const TrainingCloud = (() => {
       else await sync();
     };
     element('closeCloud').onclick = () => element('cloudDialog').close();
+    element('cloudEmail').onkeydown = event => {
+      if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
+        element('cloudCode').focus();
+      }
+    };
     element('cloudLoginForm').onsubmit = async event => {
       event.preventDefault();
       if (authBusy || Date.now() < sendAvailableAt) return;
@@ -204,7 +242,7 @@ const TrainingCloud = (() => {
         element('cloudCode').focus();
       } catch (error) {
         element('cloudMessage').textContent = error?.code === 'signup_disabled'
-          ? '初回登録が完了していないか、招待されていないメールアドレスです。届いている招待メールの「Accept the invite」を開いてください。見当たらない場合は、迷惑メールも確認してください。'
+          ? '初回は招待メールの確認コードを直接入力してください。以前の招待メールの場合は承認リンクを開いてください。'
           : error?.status === 429
             ? 'メールの送信回数の制限に達しました。しばらく待ってから、もう一度お試しください。'
             : '送信できませんでした。通信状態を確認して再試行してください。繰り返し失敗する場合は、この画面をチャットで知らせてください。';
@@ -229,7 +267,7 @@ const TrainingCloud = (() => {
         if (session?.user.id === data.session.user.id) element('cloudMessage').textContent = 'ログインしました。記録を同期します。';
       } catch (error) {
         element('cloudMessage').textContent = error?.code === 'otp_expired' || error?.status === 403
-          ? 'コードが違うか、有効期限が切れています。最新のメールの数字を確認してください。'
+          ? 'コードが違うか、有効期限が切れています。最新のメールを確認してください。初回登録で期限が切れた場合は、招待した人に再送を依頼してください。'
           : error?.status === 429
             ? '確認回数の制限に達しました。少し待ってからお試しください。'
             : '確認できませんでした。通信状態を確認して、もう一度お試しください。';
@@ -259,9 +297,10 @@ const TrainingCloud = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(0); });
     return {
       start,
+      showInvites,
       changed() { if (session && !stopped) { setStatus('pending'); schedule(); } },
       refresh() { schedule(0); },
-      stop() { stopped = true; review.reset(); element('review').hidden = true; clearTimeout(retryTimer); clearInterval(pullTimer); clearInterval(codeTimer); engine?.bind(null); setStatus('同期を停止'); },
+      stop() { stopped = true; review.reset(); invitations.reset(); element('review').hidden = true; clearTimeout(retryTimer); clearInterval(pullTimer); clearInterval(codeTimer); engine?.bind(null); setStatus('同期を停止'); },
       get base() { return engine?.meta.base || {}; },
     };
   }

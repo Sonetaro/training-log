@@ -159,7 +159,10 @@ function setTab(tab) {
     else button.removeAttribute('aria-current');
   });
   if (tab === 'history') renderHistory();
-  if (tab === 'settings') renderMenus();
+  if (tab === 'settings') {
+    renderMenus();
+    void cloud?.showInvites();
+  }
   window.scrollTo(0, 0);
 }
 

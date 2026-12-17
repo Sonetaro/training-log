@@ -1,0 +1,20 @@
+<div lang="ja" style="max-width:600px;margin:0 auto;padding:12px;font:16px/1.7 sans-serif;color:#202923">
+  <h2 style="font-size:21px">トレーニング記録へのご招待</h2>
+  <p>初回登録の確認コード</p>
+  <p style="font-size:28px;font-weight:bold;letter-spacing:3px">{{ .Token }}</p>
+  <p><a href="https://sonetaro.github.io/training-log/?invite=1" style="display:inline-block;background:#206443;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold">アプリを開く</a></p>
+  <p>このメールが届いたアドレスと上のコードを入力し、「登録・ログイン」を押してください。「同期済み」と表示されたら完了です。</p>
+  <p>ホーム画面に追加する場合は、先にブラウザーで追加してから、アイコンを開き、右上の「ログインして同期」で入力してください。</p>
+  <p>コードは1時間以内に一度だけ使えます。期限が切れたら、招待した人に再送を依頼してください。コードは本人確認画面にだけ入力してください。</p>
+  <h2 style="font-size:19px;margin-top:28px">ChatGPTで記録を振り返る（任意）</h2>
+  <p>登録後、自分のChatGPTに下の枠内だけをコピーして貼り付けると、連携の手順を順番に確認できます。</p>
+  <p>設定中に「コールバック URL」が表示されたら、そのURLだけをこのメールに返信してください。あなた専用のクライアントIDを折り返しお送りします。</p>
+  <div style="border:1px solid #b9c8bf;border-radius:6px;padding:0 16px;font-size:15px;overflow-wrap:anywhere">
+    <p>自分のトレーニング記録をこのChatGPTから読み取りたいです。次の手順に沿って、開く画面と押す項目を一つずつ案内してください。</p>
+    <p>1. パソコンで https://chatgpt.com/plugins を開き、「追加」から「カスタム MCP サーバーを追加」を選ぶ。名前は「トレーニング記録」、認証は「OAuth」。サーバーURLは次のとおり。<br><span style="word-break:break-all">https://mmaecwtqowgjimrlfdte.supabase.co/functions/v1/training-log</span></p>
+    <p>2. 「OAuthの詳細設定」で「ユーザー定義の OAuth クライアント」を選ぶ。表示されたコールバック URL だけを招待メールに返信する。クライアントIDが届くまでここで待つ。</p>
+    <p>3. 届いたIDを「OAuth クライアント ID」欄に入力する。シークレットは空欄、トークンエンドポイントの認証方法は none、スコープは openid と offline_access のみ。OIDCをオフにして「プラグインとして作成」を押す。</p>
+    <p>4. 「トレーニング記録に進む」を押す。アプリに登録したメールアドレスで本人確認し、確認コードは本人確認画面にだけ入力する。許可内容を確認して「読み取りを許可」を押す。ChatGPTで「トレーニング記録」を選び、「今週のトレーニングを種目別にまとめて」と頼んで接続を確認する。</p>
+    <p>カスタム MCP サーバーを追加できない場合は、アプリの「同期済み」から「ChatGPTで振り返る」を開き、期間を選んで「記録をコピー」でチャットに貼る方法を案内してください。</p>
+  </div>
+</div>
