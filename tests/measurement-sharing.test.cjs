@@ -197,7 +197,7 @@ test('the connected user can explicitly opt in and stop sharing without revoking
   global.document={createElement:()=>new Element()};
   const elements={};
   const element=id=>elements[id] ||= new Element();
-  let allowed=false, confirmed=false, revoked=false, editing=false;
+  let drafts=false, allowed=false, confirmed=false, revoked=false, editing=false;
   global.confirm=()=>confirmed;
   const updates=[];
   try {
@@ -207,6 +207,14 @@ test('the connected user can explicitly opt in and stop sharing without revoking
     });
     const request=async(user,route,opts)=>{
       assert.equal(user,'alice');
+      if (route==='rpc/import_draft_access') {
+        const params=JSON.parse(opts.body);
+        if ('p_allow' in params) {
+          assert.deepEqual(params,{p_consent:'grant',p_allow:!drafts});
+          drafts=params.p_allow;
+        }
+        return [{client:'client',consent:'grant',enabled:drafts}];
+      }
       if (route==='rpc/menu_edit_access') {
         const params=JSON.parse(opts.body);
         if ('p_allow' in params) {
@@ -248,8 +256,17 @@ test('the connected user can explicitly opt in and stop sharing without revoking
     await menuToggle().onclick();
     assert.equal(editing,true);
     assert.deepEqual(element('grants').children[0].children[1].children.map(b=>b.textContent),
-      ['体組成の共有を許可','接続を解除']);
+      ['体組成の共有を許可','下書き送信を許可','接続を解除']);
+    confirmed=false;
     await menuToggle().onclick();
+    assert.equal(drafts,false);
+    confirmed=true;
+    await menuToggle().onclick();
+    assert.equal(drafts,true);
+    assert.equal(menuToggle().textContent,'下書き送信を停止');
+    await menuToggle().onclick();
+    assert.equal(drafts,false);
+    await element('grants').children[0].children[1].children[2].onclick();
     assert.equal(revoked,true);
     assert.deepEqual(updates,[true,false]);
     const stale=toggle();

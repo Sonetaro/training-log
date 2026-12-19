@@ -14,12 +14,12 @@
   <script src="model.js?v=20261217-assist" defer></script>
   <script src="cloud-config.js" defer></script>
   <script src="sync.js?v=20261217-csv" defer></script>
-  <script src="review.js?v=20261218-chart" defer></script>
+  <script src="review.js?v=20261219-drafts" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
   <script src="cloud.js?v=20261218" defer></script>
-  <script src="csv-import.js?v=20261217-csv" defer></script>
+  <script src="csv-import.js?v=20261219-drafts" defer></script>
   <script src="menu-transfer.js?v=20261218" defer></script>
   <script src="app.js?v=20261218" defer></script>
 </head>
@@ -204,6 +204,17 @@
       <p id="inviteError" class="muted" role="status" hidden>招待権限を確認できませんでした。<button id="retryInvites" class="text-button">再試行</button></p>
       <details id="csvImport">
         <summary>過去の記録を取り込む</summary>
+        <section id="draftInbox" hidden>
+          <div class="row between"><h3>ChatGPTからの下書き</h3><button id="draftRefresh">更新</button></div>
+          <p class="muted" id="draftStatus" role="status"></p>
+          <div id="draftList"></div>
+          <details><summary>下書きの送り方</summary>
+            <p>「ChatGPT連携」で使う接続の「下書き送信を許可」を押します。ChatGPTで「トレーニング記録」を選び、スクリーンショットと一緒に次の文を送ってください。</p>
+            <p>「画像の筋トレ記録を下書きでアプリに送って。不明な値は推測せず要確認にして」</p>
+            <small>1件100セットまで、未処理は10件まで。7日以内に確認してください。機能が出ない場合はChatGPTで「ツールを更新」を押してください。</small>
+          </details>
+        </section>
+        <details id="csvSource" open><summary>CSVから取り込む</summary>
         <p class="muted">旧アプリのスクリーンショットと変換用の依頼文を自分のChatGPTに渡し、作成されたCSVをここで確認します。1回に300セッション・5,000セットまで取り込めます。</p>
         <div class="row wrap"><button id="csvCopy">依頼文をコピー</button><a id="csvSample" download="training-log-sample.csv">CSV見本</a></div>
         <textarea hidden id="csvPrompt" aria-label="変換用の依頼文" rows="6" readonly></textarea>
@@ -212,6 +223,7 @@
         <details id="csvPaste"><summary>CSVを貼り付ける</summary>
           <textarea id="csvText" rows="5" aria-label="CSVテキスト" placeholder="見出し行から貼り付け"></textarea>
           <button id="csvParse">内容を確認</button>
+        </details>
         </details>
         <p id="csvStatus" role="status"></p>
         <div id="csvPreview" hidden>

@@ -65,6 +65,18 @@ const WorkoutCSV = (() => {
     });
   }
 
+  function draftRows(sets) {
+    if (!Array.isArray(sets) || !sets.length || sets.length > 100) throw Error('下書きの形式を確認してください。');
+    return sets.map((set,i) => {
+      const row = {line:i+1};
+      for (const key of columns) {
+        if (typeof set?.[key] !== 'string') throw Error('下書きの項目を確認してください。');
+        row[key] = set[key].trim();
+      }
+      return row;
+    });
+  }
+
   function issue(row) {
     if (!model.validDate(row.date)) return '日付を確認';
     if (!/^[1-9]\d{0,2}$/.test(row.session)) return 'セッション番号は1〜999';
@@ -105,7 +117,7 @@ const WorkoutCSV = (() => {
       if (!prior) seen.set(unique,row);
       let warning = '', conflict = '';
       if (prior) {
-        warning = 'CSV内で番号が重複（' + prior.line + '行目）';
+        warning = '取り込み内で番号が重複（' + prior.line + '行目）';
         if (row.include === true && selected.has(unique)) conflict = 'セット番号を修正するか片方を除外';
       }
       if (!problem && !warning) {
@@ -147,7 +159,7 @@ const WorkoutCSV = (() => {
     });
   }
 
-  return {columns,types,example,prompt,parse,inspect,build,asSet,issue};
+  return {columns,types,example,prompt,parse,draftRows,inspect,build,asSet,issue};
 })();
 if (typeof module !== 'undefined') module.exports = {...WorkoutCSV,createCSVImport};
 
@@ -155,6 +167,8 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
   const csv = WorkoutCSV, file = el('csvFile'), status = el('csvStatus');
   const panel = el('csvImport'), preview = el('csvPreview'), list = el('csvRows');
   const form = el('csvEditForm'), dialog = el('csvEdit'), save = el('csvSave');
+  const inbox = el('draftList'), inboxStatus = el('draftStatus');
+  let fromChat = false, listId = 0;
   const pageSize = 30;
   let user, request, sync, generation = 0, loading = 0, locked = false;
   let base = {}, rows = [], entries = [], page = 0, editing, batch, snapshot;
@@ -167,6 +181,7 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
 
   function clear() {
     loading++;
+    fromChat = false;
     rows = []; entries = []; editing = batch = null; page = 0;
     list.replaceChildren();
     preview.hidden = true;
@@ -190,10 +205,80 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
     loading++;
     if (user) clear();
     user = next; request = send; sync = reload; base = {};
+    listId++;
+    inbox.innerHTML = inboxStatus.textContent = '';
+    el('draftInbox').hidden = !user;
+    el('csvSource').open = !user;
     el('csvLogin').hidden = !!user;
     save.hidden = !user;
     lock(false);
+    if (panel.open) void loadInbox();
   }
+
+  function draftRequest(action,id) {
+    return request(user,'rpc/workout_draft',{
+      method:'POST', cache:'no-store', body:JSON.stringify({p_action:action,p_id:id}),
+    });
+  }
+
+  async function loadInbox() {
+    if (!user || locked) return;
+    const id = ++listId;
+    inboxStatus.textContent = '下書きを確認中…';
+    try {
+      const drafts = await draftRequest('list');
+      if (id !== listId) return;
+      inbox.innerHTML = drafts.map(d => {
+        const period = d.first_day ? d.first_day + (d.last_day !== d.first_day ? ' 〜 '+d.last_day : '') : '日付なし';
+        const expires = new Date(d.expires_at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+        return '<article><strong>'+esc(period)+' · '+esc(d.count)+'セット</strong>' +
+          '<div class="row between wrap"><small>接続 …'+esc(d.client.slice(-6))+' · '+esc(expires)+'まで</small>' +
+          '<div><button data-open="'+esc(d.id)+'">確認</button> <button class="text-button danger" data-discard="'+esc(d.id)+'">破棄</button></div></div></article>';
+      }).join('');
+      inboxStatus.textContent = drafts.length ? '未登録の下書き '+drafts.length+'件' : '未処理の下書きはありません。';
+      if (fromChat && !drafts.some(d=>d.id===batch)) {
+        clear(); message('この下書きは処理済み、または期限切れです。履歴をご確認ください。');
+      }
+    } catch {
+      if (id === listId) inboxStatus.textContent = '下書きを取得できません。通信状態を確認して更新してください。';
+    }
+  }
+
+  panel.ontoggle = () => { if (panel.open) return loadInbox(); };
+  el('draftRefresh').onclick = loadInbox;
+  inbox.onclick = async event => {
+    const {open,discard} = event.target.dataset;
+    const id = open || discard;
+    if (!id || !user || locked) return;
+    if (discard && !confirm('この下書きを破棄しますか？ 登録済みの記録は変わりません。')) return;
+    if (open && rows.length && !confirm('確認中の編集を閉じて、この下書きを開きますか？')) return;
+    const token = generation;
+    listId++; loading++;
+    lock(true);
+    try {
+      const result = await draftRequest(discard ? 'discard' : 'open',id);
+      if (generation !== token) return;
+      if (result.unavailable || result.discarded) {
+        if (fromChat && batch === id) clear();
+        message(result.discarded ? '下書きを破棄しました。' : 'この下書きは処理済み、または期限切れです。');
+        return;
+      }
+      const parsed = csv.draftRows(result.sets);
+      const latest = await sync();
+      if (generation !== token) return;
+      if (!latest) { message('同期が完了してから下書きを開いてください。'); return; }
+      clear();
+      base = latest; rows = parsed; batch = id; fromChat = true;
+      el('csvSource').open = false;
+      message('ChatGPTの下書きです。内容を確認してください。編集は取り込むまで保存されません。');
+      render();
+      status.scrollIntoView?.({block:'nearest'});
+    } catch {
+      if (generation === token) message('下書きを処理できませんでした。更新してもう一度確認してください。');
+    } finally {
+      if (generation === token) { lock(false); await loadInbox(); }
+    }
+  };
 
   function render() {
     preview.hidden = !rows.length;
@@ -232,7 +317,7 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
       previous = key;
       const type = Object.hasOwn(csv.types,r.load_type) ? csv.types[r.load_type] : '種類不明';
       const label = r.exercise+' '+r.set+'組目 · '+type+(r.kg ? ' '+r.kg+' kg' : '')+' × '+r.reps+'回 '+r.time;
-      const reason = [problem,warning].filter(Boolean).join(' / ');
+      const reason = [...new Set([problem,r.review,warning])].filter(Boolean).join(' / ');
       return heading+'<article><div class="row between"><label class="checkbox"><input data-check="'+i+'" type="checkbox" '+(include?'checked':'')+'><span>'+esc(label)+'</span></label>' +
         '<button data-fix="'+i+'" aria-label="'+r.line+'行目を編集">編集</button></div>' +
         (reason ? '<small class="csv-issue">'+r.line+'行目 · '+esc(reason)+'</small>' : '')+'</article>';
@@ -271,7 +356,7 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
     try {
       const parsed = csv.parse(text);
       rows = parsed;
-      batch = TrainingModel.uid(); page = 0;
+      fromChat = false; batch = TrainingModel.uid(); page = 0;
       el('csvOnlyIssues').checked = false;
       render();
       el('csvPaste').open = false;
@@ -295,7 +380,7 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
     const selected = file.files[0];
     if (!selected || locked) return;
     const id = ++loading;
-    rows = []; render(); el('csvText').value = '';
+    fromChat = false; rows = []; render(); el('csvText').value = '';
     if (selected.size > 2000000) { message('ファイルを2 MB以内に分けてください。'); return; }
     message('読み込み中…');
     try {
@@ -307,7 +392,7 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
   el('csvText').oninput = () => {
     loading++;
     if (rows.length) {
-      rows = []; entries = []; batch = null;
+      fromChat = false; rows = []; entries = []; batch = null;
       list.replaceChildren(); render();
     }
     message('「内容を確認」で取り込むセットを確認してください。');
@@ -331,7 +416,7 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
     editing = rows[i];
     for (const key of csv.columns.slice(0,-1)) form.elements.namedItem(key).value = editing[key];
     el('csvEditTitle').textContent = editing.line+'行目の確認';
-    el('csvReason').textContent = [entries[i].problem,entries[i].warning].filter(Boolean).join(' / ');
+    el('csvReason').textContent = [...new Set([entries[i].problem,editing.review,entries[i].warning])].filter(Boolean).join(' / ');
     el('csvEditError').textContent = '';
     dialog.showModal();
   };
@@ -351,7 +436,9 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
   async function commit(undo) {
     if (!user || locked || (!undo && (!rows.length || save.disabled))) return;
     const token = generation;
+    const accepting = fromChat && !undo;
     let done = false;
+    listId++;
     lock(true);
     message('同期状態を確認中…');
     try {
@@ -374,11 +461,19 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
         const days = new Set(records.map(r=>r.date));
         const seen = Object.fromEntries(visibleRecords(latest).filter(item=>days.has(item.payload.date)).map(item=>[item.item_key,item.revision]));
         const n = entries.filter(e=>e.include).length;
-        if (!confirm(days.size+'日分、'+n+'セットを自分の履歴に追加しますか？')) { message(''); return; }
+        const excluded = accepting && n < entries.length ? ' 除外した行を含め、この下書きは取り込み後に消えます。' : '';
+        if (!confirm(days.size+'日分、'+n+'セットを自分の履歴に追加しますか？'+excluded)) { message(''); return; }
         params = {p_action:'add',p_batch:batch,p_records:records,p_seen:seen};
       }
-      const result = await request(user,'rpc/import_workouts',{method:'POST',body:JSON.stringify(params)});
+      if (accepting) delete params.p_action;
+      const route = accepting ? 'rpc/accept_workout_draft' : 'rpc/import_workouts';
+      const result = await request(user,route,{method:'POST',body:JSON.stringify(params)});
       if (token !== generation) return;
+      if (result.unavailable) {
+        clear();
+        message('この下書きは処理済み、期限切れ、または許可が停止されています。履歴を確認してください。');
+        return;
+      }
       done = !result.changed;
       if (done && !undo) clear();
       const updated = await sync();
@@ -392,7 +487,12 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
     } catch {
       if (token === generation) message(done ? '処理済みです。再同期後に履歴を確認してください。' :
         '処理結果を確認できませんでした。再同期後に履歴と重複候補を確認してください。');
-    } finally { if (token === generation) lock(false); }
+    } finally {
+      if (token === generation) {
+        lock(false);
+        if (accepting) await loadInbox();
+      }
+    }
   }
   save.onclick = () => commit(null);
   el('csvUndoList').onclick = event => { if (event.target.dataset.undo) return commit(event.target.dataset.undo); };

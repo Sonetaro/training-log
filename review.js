@@ -85,9 +85,10 @@ const TrainingReview = (() => {
       if (!user || !links.open) return;
       try {
         info.textContent = '接続を確認中…';
-        const [{ data, error }, settings, menus] = await Promise.all([
+        const [{ data, error }, settings, menus, imports] = await Promise.all([
           oauth().listGrants(), sharing(user, 'measurement_sharing').catch(() => null),
           sharing(user, 'menu_edit_access').catch(() => null),
+          sharing(user, 'import_draft_access').catch(() => null),
         ]);
         if (!current()) return;
         if (error || !Array.isArray(data)) throw Error();
@@ -98,6 +99,7 @@ const TrainingReview = (() => {
           const name = (client.name || '接続') + '（ID末尾 ' + client.id.slice(-6) + '）';
           const setting = Array.isArray(settings) && settings.find(entry => entry.client === client.id);
           const editing = Array.isArray(menus) && menus.find(entry => entry.client === client.id);
+          const drafts = Array.isArray(imports) && imports.find(entry => entry.client === client.id);
           const section = document.createElement('section');
           const title = document.createElement('strong');
           title.textContent = name;
@@ -119,7 +121,7 @@ const TrainingReview = (() => {
             toggle.textContent = label;
             toggle.onclick = async () => {
               if (!current() || toggle.disabled) return;
-              if (allow && !confirm(name + question)) return;
+              if ((allow || route === 'import_draft_access') && !confirm(name + question)) return;
               controls.forEach(control => { control.disabled = true; });
               try {
                 const updated = await sharing(user, route, { p_consent: entry.consent, p_allow: allow });
@@ -129,7 +131,7 @@ const TrainingReview = (() => {
               } catch {
                 if (current()) {
                   info.textContent = '変更結果を確認できません。画面を開き直して確認してください。';
-                  button.disabled = false;
+                  controls.forEach(control => { control.disabled = false; });
                 }
               }
             };
@@ -144,15 +146,21 @@ const TrainingReview = (() => {
             addAction(editing, 'menu_edit_access', true, '連携内容を確認',
               ' に、連携中は常にメニューを共有します。ChatGPTで分割法・種目・セット数・補助重量・順番を編集でき、変更案ごとに確認します。過去の記録は変わりません。共有を終了するには接続を解除します。\n\n同意して共有を始めますか？');
           }
-          if (!setting || !editing) info.textContent = '一部の権限を確認できません。画面を開き直してください。';
+          if (typeof drafts?.enabled === 'boolean') {
+            addAction(drafts, 'import_draft_access', !drafts.enabled,
+              drafts.enabled ? '下書き送信を停止' : '下書き送信を許可',
+              drafts.enabled ? ' からの送信を停止し、この接続の未処理の下書きを破棄しますか？' :
+                ' から過去の筋トレ記録の下書きを受け取りますか？ 履歴への追加はアプリで確認したときだけです。');
+          }
+          if (!setting || !editing || !drafts) info.textContent = '一部の権限を確認できません。画面を開き直してください。';
           button.onclick = async () => {
-            if (!current() || !confirm('この接続を解除して、記録の読み取りとメニュー編集を停止しますか？')) return;
+            if (!current() || !confirm('この接続を解除して、記録の読み取り・メニュー編集・下書き送信を停止しますか？ この接続の下書きは使えなくなります。')) return;
             controls.forEach(control => { control.disabled = true; });
             try {
               const result = await oauth().revokeGrant({ clientId: grant.client.id });
               if (result.error) throw Error();
               if (current()) await grants();
-            } catch { if (current()) { info.textContent = '取り消せませんでした。'; button.disabled = false; } }
+            } catch { if (current()) { info.textContent = '取り消せませんでした。'; controls.forEach(control => { control.disabled = false; }); } }
           };
           actions.append(button);
           section.append(title, actions, state);

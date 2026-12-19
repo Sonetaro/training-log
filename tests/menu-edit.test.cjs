@@ -1,56 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { PGlite } = require(process.env.PGLITE_MODULE || '@electric-sql/pglite');
 const config = require('../config.js');
-
-const vm = require('node:vm');
 const model = require('../model.js');
-const read = name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
-async function toolsFor(rpc) {
-  const tools = {};
-  let serve;
-  const src = require('node:module').stripTypeScriptTypes(read('supabase/functions/training-log/index.ts').replace(/^import .*$/gm,''));
-  vm.runInNewContext(src,{
-    registerCharts:require('./chart-helper.cjs').registerCharts,
-    crypto,z:require('zod').z,Deno:{serve:f=>{serve=f;}},pipeline:(_,f)=>f,withOAuthProtectedResource(){},withSupabase(){},
-    McpServer:class { registerResource(){} registerTool(name,info,fn){tools[name]={info,run:args=>fn(info.inputSchema.parse(args))};} },
-    createMcpHandler:setup=>{setup();return {fetch:async()=>new Response()};},
-  });
-  await serve({},{supabase:{rpc}});
-  return tools;
-}
+const {PGlite,toolsFor,setup} = require('./oauth-helper.cjs');
 
 test('menu MCP uses scoped access, exact previews, single-use confirmation and revision checks',async()=>{
-  const [app,client,other,grant,grant2,session,session2,bobSession,bobGrant]=Array.from({length:9},()=>crypto.randomUUID());
   const db = new PGlite();
-  const alice = '11111111-1111-4111-8111-111111111111';
-  const bob = '22222222-2222-4222-8222-222222222222';
   try {
-    await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create schema auth; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid$$; grant usage on schema public, auth to authenticated, anon, service_role;");
-    await db.query('insert into auth.users(id) values ($1), ($2)', [alice, bob]);
-    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261208092114_training_sync.sql'), 'utf8'));
-    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261210070717_training_program_cycle.sql'), 'utf8'));
-    await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261211082649_personal_rotations.sql'), 'utf8'));
-    await db.exec(`create function auth.jwt() returns jsonb language sql stable as $$select current_setting('app.claims')::jsonb$$;
-      create table auth.oauth_clients(id uuid primary key,deleted_at timestamptz);
-      create table auth.oauth_consents(id uuid primary key,user_id uuid,client_id uuid,granted_at timestamptz,revoked_at timestamptz);
-      create table auth.sessions(id uuid primary key,user_id uuid,oauth_client_id uuid,not_after timestamptz);`);
-    for(const id of [client,other]) await db.query('insert into auth.oauth_clients(id) values($1)',[id]);
-    for(const row of [[grant,alice,client],[grant2,alice,other],[bobGrant,bob,client]])
-      await db.query('insert into auth.oauth_consents values($1,$2,$3,now(),null)',row);
-    for(const row of [[app,alice,null],[session,alice,client],[session2,alice,other],[bobSession,bob,client]])
-      await db.query('insert into auth.sessions values($1,$2,$3,null)',row);
-    await db.exec(read('supabase/migrations/20261211132907_restrict_oauth_to_workout_reads.sql'));
-    await db.exec(read('supabase/migrations/20261217103259_chatgpt_menu_editing.sql'));
-    await db.exec(read('supabase/migrations/20261217112435_linked_menu_access.sql'));
-    const login=async (user=alice,session_id=app,client_id=null)=>{
-      await db.exec('reset role; set role authenticated');
-      await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('app.claims',$2,false)",[user,JSON.stringify({client_id,session_id})]);
-    };
-    const oauth=()=>login(alice,session,client);
-    const rpc=async (sql,params=[])=>(await db.query('select public.'+sql+' as result',params)).rows[0].result;
+    const {app,client,other,grant,grant2,session,session2,bobSession,bobGrant,bobApp,alice,bob,login,oauth,rpc} = await setup(db);
     const access=(id=null,allow=null)=>rpc('menu_edit_access($1,$2)',[id,allow]);
     const chat=({p_action='read',p_revision=null,p_menu=null,p_proposal=null}={})=>
       rpc('chat_menu($1,$2,$3::jsonb,$4)',[p_action,p_revision,p_menu && JSON.stringify(p_menu),p_proposal]);
@@ -59,7 +16,7 @@ test('menu MCP uses scoped access, exact previews, single-use confirmation and r
       try { return {data:await chat(args)}; } catch(error) { return {error}; }
     });
     assert.deepEqual(Object.keys(tools).sort(),[
-      'apply_my_menu','preview_my_menu','read_my_measurements','read_my_menu','read_my_workouts','show_my_training_chart'
+      'apply_my_menu','preview_my_menu','read_my_measurements','read_my_menu','read_my_workouts','send_my_workout_draft','show_my_training_chart'
     ]);
     assert.equal(tools.read_my_menu.info.annotations.readOnlyHint,true);
     assert.match(tools.read_my_workouts.info.description,/read_my_menu.*推測しない/);
