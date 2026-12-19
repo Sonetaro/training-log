@@ -156,7 +156,8 @@ test('MCP isolates body queries from workouts and only returns approved fields',
   vm.runInNewContext(source,{
     Deno:{serve:fn=>{serve=fn;}},pipeline:(_,fn)=>fn,withOAuthProtectedResource(){},withSupabase(){},
     z:require('zod').z,
-    McpServer:class { registerTool(name,info,fn){tools[name]={info,fn};} },
+    registerCharts:require('./chart-helper.cjs').registerCharts,
+    McpServer:class { registerResource(){} registerTool(name,info,fn){tools[name]={info,fn};} },
     createMcpHandler:setup=>{setup();return {fetch:async()=>new Response()};},
   });
   const response = await serve({},{supabase});

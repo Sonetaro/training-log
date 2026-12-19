@@ -13,8 +13,9 @@ async function toolsFor(rpc) {
   let serve;
   const src = require('node:module').stripTypeScriptTypes(read('supabase/functions/training-log/index.ts').replace(/^import .*$/gm,''));
   vm.runInNewContext(src,{
+    registerCharts:require('./chart-helper.cjs').registerCharts,
     crypto,z:require('zod').z,Deno:{serve:f=>{serve=f;}},pipeline:(_,f)=>f,withOAuthProtectedResource(){},withSupabase(){},
-    McpServer:class { registerTool(name,info,fn){tools[name]={info,run:args=>fn(info.inputSchema.parse(args))};} },
+    McpServer:class { registerResource(){} registerTool(name,info,fn){tools[name]={info,run:args=>fn(info.inputSchema.parse(args))};} },
     createMcpHandler:setup=>{setup();return {fetch:async()=>new Response()};},
   });
   await serve({},{supabase:{rpc}});
@@ -58,7 +59,7 @@ test('menu MCP uses scoped access, exact previews, single-use confirmation and r
       try { return {data:await chat(args)}; } catch(error) { return {error}; }
     });
     assert.deepEqual(Object.keys(tools).sort(),[
-      'apply_my_menu','preview_my_menu','read_my_measurements','read_my_menu','read_my_workouts'
+      'apply_my_menu','preview_my_menu','read_my_measurements','read_my_menu','read_my_workouts','show_my_training_chart'
     ]);
     assert.equal(tools.read_my_menu.info.annotations.readOnlyHint,true);
     assert.match(tools.read_my_workouts.info.description,/read_my_menu.*推測しない/);

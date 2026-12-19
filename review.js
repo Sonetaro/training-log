@@ -38,7 +38,8 @@ const TrainingReview = (() => {
       epoch++;
       clear();
       panel.open = links.open = el('connectionHelp').open = el('menuHelp').open = false;
-      el('menuCheckStatus').textContent = '';
+      el('chartHelp').open = false;
+      el('menuCheckStatus').textContent = el('chartCopyStatus').textContent = '';
       el('grants').textContent = info.textContent = '';
     };
     async function load() {
@@ -167,6 +168,7 @@ const TrainingReview = (() => {
     el('reviewPeriod').onchange = load;
     el('copyReview').onclick = () => copy(output, status);
     el('copyMenuCheck').onclick = () => copy(el('menuCheck'), el('menuCheckStatus'));
+    el('copyChartPrompt').onclick = () => copy(el('chartPrompt'), el('chartCopyStatus'));
     el('copyEndpoint').onclick = () => copy(endpoint, info);
     return { reset };
   }

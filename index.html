@@ -14,7 +14,7 @@
   <script src="model.js?v=20261217-assist" defer></script>
   <script src="cloud-config.js" defer></script>
   <script src="sync.js?v=20261217-csv" defer></script>
-  <script src="review.js?v=20261217-menu-help" defer></script>
+  <script src="review.js?v=20261218-chart" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
@@ -119,6 +119,15 @@
               <li>管理者から受け取ったクライアント ID を入力し、トークンの認証方法に「none」を選びます。シークレット欄は空欄です。</li>
               <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認し、共有内容を確認して連携します。</li>
             </ol>
+            <details id="chartHelp">
+              <summary>ChatGPTでグラフを見る</summary>
+              <p class="muted">「トレーニング記録」を選んで、次の文を送ります。期間や種目は変更できます。</p>
+              <textarea id="chartPrompt" aria-label="グラフの依頼文" rows="4" readonly>show_my_training_chart で今日までの直近12週間のグラフを表示して。日本の日付で、週間セット数・総重量・実施日数と各種目の推移を見たい。体組成は含めないで。</textarea>
+              <button id="copyChartPrompt">依頼文をコピー</button>
+              <p id="chartCopyStatus" class="muted" role="status"></p>
+              <p class="muted">「今月のベンチプレスをグラフにして」でも指定できます。体組成を見るときは、共有を許可して「今月の体重の推移を見せて」と頼みます。</p>
+              <p class="muted">機能が見つからないときはChatGPTの「設定」→「プラグイン」→「トレーニング記録」で「ツールを更新」を押してください。</p>
+            </details>
             <details id="menuHelp">
               <summary>メニューを読み取れない・編集できないとき</summary>
               <ol class="muted">
