@@ -77,13 +77,25 @@ test('Google OAuth, local wake date, pagination, limited scopes and revocation',
     return Response.json({dataPoints:[{dailyRestingHeartRate:{date,beatsPerMinute:'56'},dailyHeartRateVariability:{date,averageHeartRateVariabilityMilliseconds:42}}]});
   };
   const rpc=async (_,q)=>({data:q.p_action==='finish'&&revoked?{error:'sharing'}:{token:'refresh',version:1,sleep:true,vitals}});
-  const getClaims=async()=>({data:{claims:{role:'authenticated',session_id:'session',sub:'me',client_id:chat?'app':null}}});
+  let sub='me';
+  const vars={FITBIT_PERSONAL_USER_ID:'me',FITBIT_GOOGLE_CLIENT_ID:'shared.apps.googleusercontent.com',
+    FITBIT_GOOGLE_CLIENT_SECRET:'fake-shared',FITBIT_PERSONAL_GOOGLE_CLIENT_ID:'personal.apps.googleusercontent.com',
+    FITBIT_PERSONAL_GOOGLE_CLIENT_SECRET:'fake-personal'};
+  const getClaims=async()=>({data:{claims:{role:'authenticated',session_id:'session',sub,client_id:chat?'app':null}}});
   const context=vm.createContext({fetch,URL,URLSearchParams,Response,AbortSignal,createClient:()=>({rpc,auth:{getClaims}}),
-    Deno:{env:{get:()=> 'fake.apps.googleusercontent.com'},serve:f=>handler=f}});
+    Deno:{env:{get:k=>vars[k]},serve:f=>handler=f}});
   for(const f of ['health','index'])vm.runInContext(require('node:module').stripTypeScriptTypes(read('functions/fitbit/'+f+'.ts').replace(/^import .*$/gm,'').replace(/^export /gm,'')),context);
   const send=async(action,extra={})=>(await handler(new Request('https://example.org',{method:'POST',headers:{authorization:'Bearer mocked'},body:JSON.stringify({action,from:'2026-12-19',to:'2026-12-19',...extra})}))).json();
   assert.equal((await handler(new Request('https://example.org',{method:'POST'}))).status,401);
   const u=new URL((await send('authorize',{state:'a'.repeat(43),challenge:'b'.repeat(43)})).url);
+  assert.equal(u.searchParams.get('client_id'),vars.FITBIT_PERSONAL_GOOGLE_CLIENT_ID);
+  sub='friend';
+  const other=await send('authorize',{state:'a'.repeat(43),challenge:'b'.repeat(43),user_id:'me',sub:'me'});
+  assert.equal(new URL(other.url).searchParams.get('client_id'),vars.FITBIT_GOOGLE_CLIENT_ID);
+  sub='me';
+  vars.FITBIT_PERSONAL_GOOGLE_CLIENT_SECRET='';
+  assert.equal((await send('authorize')).error,'setup');
+  vars.FITBIT_PERSONAL_GOOGLE_CLIENT_SECRET='fake-personal';
   assert.equal(u.searchParams.get('code_challenge_method'),'S256');
   assert.equal(u.searchParams.get('access_type'),'offline');
   assert.equal(u.searchParams.get('client_secret'),null);

@@ -16,17 +16,23 @@ const fail=(error:string,status=400)=>reply({error},status)
 const admin=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{
   auth:{persistSession:false,autoRefreshToken:false},
 })
-const client_id=Deno.env.get('FITBIT_GOOGLE_CLIENT_ID')?.trim()??''
-const client_secret=Deno.env.get('FITBIT_GOOGLE_CLIENT_SECRET')?.trim()??''
-const ready=client_id.endsWith('.apps.googleusercontent.com') && !!client_secret
+// Route only by the verified Supabase subject. Never trust IDs in the request body.
+function googleClient(sub:string) {
+  const personal = Deno.env.get('FITBIT_PERSONAL_USER_ID')?.trim() === sub
+  const prefix = personal ? 'FITBIT_PERSONAL_GOOGLE_' : 'FITBIT_GOOGLE_'
+  const client_id = Deno.env.get(prefix+'CLIENT_ID')?.trim() ?? ''
+  const client_secret = Deno.env.get(prefix+'CLIENT_SECRET')?.trim() ?? ''
+  const ready = client_id.endsWith('.apps.googleusercontent.com') && !!client_secret
+  return {client_id,ready,exchange}
 
-async function exchange(input:Record<string,string>) {
-  const result=await fetch('https://oauth2.googleapis.com/token',{
-    method:'POST',body:new URLSearchParams({client_id,client_secret,...input}),redirect:'error',signal:AbortSignal.timeout(8000),
-  })
-  const data=await result.json()
-  if(!result.ok || !data.access_token) throw Error(data.error==='invalid_grant'?'reauthorize':'exchange')
-  return data
+  async function exchange(input:Record<string,string>) {
+    const result=await fetch('https://oauth2.googleapis.com/token',{
+      method:'POST',body:new URLSearchParams({client_id,client_secret,...input}),redirect:'error',signal:AbortSignal.timeout(8000),
+    })
+    const data=await result.json()
+    if(!result.ok || !data.access_token) throw Error(data.error==='invalid_grant'?'reauthorize':'exchange')
+    return data
+  }
 }
 
 Deno.serve(async (req:Request)=>{
@@ -38,6 +44,7 @@ Deno.serve(async (req:Request)=>{
     const {data,error}=await admin.auth.getClaims(jwt)
     const claims=data?.claims
     if(error || !claims?.sub || !claims.session_id || claims.role!=='authenticated') return fail('unauthorized',401)
+    const {client_id,ready,exchange}=googleClient(claims.sub)
     const input=await req.json().catch(()=>null)
     const action=input?.action
     const chat=claims.client_id!=null
