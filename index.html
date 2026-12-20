@@ -18,7 +18,8 @@
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
-  <script src="cloud.js?v=20261218" defer></script>
+  <script src="fitbit.js?v=20261219-1" defer></script>
+  <script src="cloud.js?v=20261219-fitbit" defer></script>
   <script src="csv-import.js?v=20261219-drafts" defer></script>
   <script src="menu-transfer.js?v=20261218" defer></script>
   <script src="app.js?v=20261218" defer></script>
@@ -102,6 +103,24 @@
           <div class="row wrap"><button class="primary" type="submit">メニューを保存</button><button type="button" id="resetMenus" class="text-button">初期メニューに戻す</button></div>
           <p id="menuStatus" class="muted" role="status"></p>
         </form>
+      </details>
+      <details id="fitbit" hidden>
+        <summary>Fitbit連携</summary>
+        <p id="fitStatus" class="muted" role="status"></p>
+        <div id="fitStart" hidden>
+          <p>トレーニングの振り返りのため、Google Healthから睡眠時間・睡眠段階・安静時心拍数・心拍変動を読み取ります。体重は取得しません。</p>
+          <p class="muted">接続情報はSupabaseで暗号化して保存します。測定値は接続の確認や振り返りの際に取得し、アプリには保存しません。別途許可した接続から依頼すると日別の集計をChatGPT（OpenAI）に送ります。</p>
+          <button id="fitConnect">Googleで接続</button>
+        </div>
+        <div id="fitActive" hidden>
+          <button id="fitCheck">接続を確認</button>
+          <button id="fitOff" class="text-button danger">接続を解除</button>
+          <h3>ChatGPTに共有</h3>
+          <p class="muted">許可した接続からの依頼時に、日別集計をOpenAIに送ります。筋トレの振り返りに使えます。設定は接続ごとに変更できます。</p>
+          <div id="fitGrants"></div>
+        </div>
+        <p id="fitMessage" role="status" class="muted"></p>
+        <a class="muted" href="fitbit-privacy.html" target="_blank" rel="noopener">データの利用と削除について</a>
       </details>
       <details id="connections">
         <summary>ChatGPT連携</summary>

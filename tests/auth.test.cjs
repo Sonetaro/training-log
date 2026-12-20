@@ -105,6 +105,7 @@ test('login form keeps failed codes editable, throttles sends, and hides code in
   context.window.location.href += '?invite=1';
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../invites.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../requests.js'), 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../fitbit.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../cloud.js'), 'utf8'), context);
   const app = context.module.exports.create({ config: { url: 'https://test.supabase.co', publishableKey: 'sb_publishable_test' }, blocked: () => false });
   await app.start();

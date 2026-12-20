@@ -121,3 +121,11 @@ body_measurements と measurement_sharing の順に適用し、training-log 関�
 4. 接続を選択して「今週のトレーニングを読み取って評価して」と依頼します。アプリの「設定」→「ChatGPT連携」から接続を解除できます。取得済みの内容はチャットに残ります。
 
 管理者向けの設定は、先に restrict_oauth_to_workout_reads の移行を適用し、training-log 関数を公開、最後にOAuthサーバーの認可パスを /consent.html に設定します。外部からの動的登録はオフのまま利用できます。関数はゲートウェイのJWT検証をオフにし、公開する認証メタデータ以外は withSupabase の user 認証を必須にします。認可画面は chatgpt.com の所定のコールバックだけを受け付けます。OAuthの記録読み取りには有効な本人のセッションと同意が必要です。利用者に管理用の接続やキーを渡さないでください。
+
+## Fitbit連携の本人限定テスト
+
+1. Vaultが有効で、招待管理のownerが本人1名だけであることを確認してから fitbit_connections を適用。対象者は training_private.fitbit_access に登録した本人のみ。招待権限とは独立しています。
+2. Google Cloudの専用プロジェクト（請求先なし）で Google Health API を有効化。Google Auth Platformは外部、テストユーザーは本人のみ。データアクセスは https://www.googleapis.com/auth/googlehealth.sleep.readonly と https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly に限定。WebアプリのリダイレクトURIは https://sonetaro.github.io/training-log/fitbit.html 。プライバシー説明は https://sonetaro.github.io/training-log/fitbit-privacy.html 。
+3. WebクライアントのIDとシークレットをSupabase Edge Function Secretsの FITBIT_GOOGLE_CLIENT_ID と FITBIT_GOOGLE_CLIENT_SECRET に設定。秘密情報をリポジトリ・チャットに残さない。fitbit は getClaims とサーバー側のセッション照合、training-log はOAuthミドルウェアで認証。どちらもゲートウェイの旧JWT検証は無効。更新用トークンはVault内のみ。
+4. 同じブラウザでアプリの「設定」→「Fitbit連携」からGoogleに接続。「接続を確認」で直近7日間の取得日数を確認する。必要なChatGPT接続だけに共有を許可し、ツール一覧を更新して read_my_fitbit で1〜31日間を確認する。共有を停止した場合の拒否も確認する。
+5. 外部テスト状態では原則7日で更新用トークンが失効する。長期利用はGoogleの条件を確認し、利用者制限を保ったまま本番状態で再接続後、8日目以降に再取得を確認する。課金、有料審査、友人の追加は別途判断する。

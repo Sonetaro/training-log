@@ -93,7 +93,16 @@ const TrainingCloud = (() => {
         return result;
       },
     });
+    const fitbit = TrainingFitbit.create(element, async (owner,body) => {
+      const response=await authenticatedFetch(owner,'/functions/v1/fitbit',{
+        method:'POST',body:JSON.stringify(body),cache:'no-store',
+      });
+      const result=await response.json();
+      if (!response.ok || result.error) throw Error(result.error || 'unavailable');
+      return result;
+    }, () => client.auth.oauth.listGrants());
     function showInvites() {
+      if (session && !stopped && !blocked()) void fitbit.load(session.user.id);
       if (session && !stopped && !blocked()) return invitations.refresh();
     }
     const review = TrainingReview.create({
@@ -153,6 +162,7 @@ const TrainingCloud = (() => {
       await engine.sync();
     }
     function resetAccountViews() {
+      fitbit.reset();
       review.reset(); transfer?.reset();
       invitations.reset();
       requests.setUser(null);
@@ -165,7 +175,7 @@ const TrainingCloud = (() => {
       if (stopped) return;
       try {
         const changedUser = session?.user.id !== next?.user.id;
-        if (changedUser) { review.reset(); transfer?.reset(); invitations.reset(); }
+        if (changedUser) { fitbit.reset(); review.reset(); transfer?.reset(); invitations.reset(); }
         engine.bind(next?.user.id || null);
         session = next;
         requests.setUser(blocked() ? null : next?.user.id || null);
@@ -181,6 +191,7 @@ const TrainingCloud = (() => {
         element('connectionPanel').hidden = !next || blocked();
         element('connectionLogin').hidden = !!next && !blocked();
         element('cloudEmailDisplay').textContent = next?.user.email || '';
+        if (blocked()) fitbit.reset();
         if (changedUser && !element('settings').hidden) void showInvites();
         if (next) { element('cloudCode').value = ''; lastError = ''; schedule(0); }
         else { clearTimeout(retryTimer); setStatus('ログインして同期'); }
