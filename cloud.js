@@ -93,22 +93,25 @@ const TrainingCloud = (() => {
         return result;
       },
     });
-    const fitbit = TrainingFitbit.create(element, async (owner,body) => {
+    const fitbitRequest = async (owner,body) => {
       const response=await authenticatedFetch(owner,'/functions/v1/fitbit',{
         method:'POST',body:JSON.stringify(body),cache:'no-store',
       });
       const result=await response.json();
       if (!response.ok || result.error) throw Error(result.error || 'unavailable');
       return result;
-    }, () => client.auth.oauth.listGrants());
+    };
+    const fitbit = TrainingFitbit.create(element, fitbitRequest, () => review.refresh());
     function showInvites() {
-      if (session && !stopped && !blocked()) void fitbit.load(session.user.id);
-      if (session && !stopped && !blocked()) return invitations.refresh();
+      if (!session || stopped || blocked()) return;
+      void fitbit.load(session.user.id);
+      void review.refresh();
+      return invitations.refresh();
     }
     const review = TrainingReview.create({
       element, model, config, request,
       owner: () => stopped || blocked() ? null : session?.user.id,
-      oauth: () => client.auth.oauth,
+      oauth: () => client.auth.oauth, fitbitRequest,
     });
     const transport = {
       async list(userId) {

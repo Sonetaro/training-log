@@ -197,7 +197,7 @@ test('the connected user can explicitly opt in and stop sharing without revoking
   global.document={createElement:()=>new Element()};
   const elements={};
   const element=id=>elements[id] ||= new Element();
-  let drafts=false, allowed=false, confirmed=false, revoked=false, editing=false;
+  let writing=false, allowed=false, confirmed=false, revoked=false, editing=false;
   global.confirm=()=>confirmed;
   const updates=[];
   try {
@@ -207,13 +207,13 @@ test('the connected user can explicitly opt in and stop sharing without revoking
     });
     const request=async(user,route,opts)=>{
       assert.equal(user,'alice');
-      if (route==='rpc/import_draft_access') {
+      if (route==='rpc/workout_write_access') {
         const params=JSON.parse(opts.body);
         if ('p_allow' in params) {
-          assert.deepEqual(params,{p_consent:'grant',p_allow:!drafts});
-          drafts=params.p_allow;
+          assert.deepEqual(params,{p_consent:'grant',p_allow:!writing});
+          writing=params.p_allow;
         }
-        return [{client:'client',consent:'grant',enabled:drafts}];
+        return [{client:'client',consent:'grant',enabled:writing}];
       }
       if (route==='rpc/menu_edit_access') {
         const params=JSON.parse(opts.body);
@@ -235,7 +235,7 @@ test('the connected user can explicitly opt in and stop sharing without revoking
     const ui=review.create({element,owner:()=>'alice',oauth,request,config:{url:'https://example.test'}});
     element('connections').open=true;
     await element('connections').ontoggle();
-    const toggle=()=>element('grants').children[0].children[1].children[0];
+    const toggle=()=>element('grants').children[0].children[2].children[0];
     assert.match(toggle().textContent,/許可/);
     await toggle().onclick();
     assert.deepEqual(updates,[]);
@@ -245,7 +245,7 @@ test('the connected user can explicitly opt in and stop sharing without revoking
     await toggle().onclick();
     assert.deepEqual(updates,[true,false]);
     assert.equal(revoked,false);
-    const menuToggle=()=>element('grants').children[0].children[1].children[1];
+    const menuToggle=()=>element('grants').children[0].children[2].children[1];
     assert.ok(!element('review').open && !element('cloudDialog').open);
     await element('connections').ontoggle();
     assert.equal(menuToggle().textContent,'連携内容を確認');
@@ -255,18 +255,18 @@ test('the connected user can explicitly opt in and stop sharing without revoking
     confirmed=true;
     await menuToggle().onclick();
     assert.equal(editing,true);
-    assert.deepEqual(element('grants').children[0].children[1].children.map(b=>b.textContent),
-      ['体組成の共有を許可','下書き送信を許可','接続を解除']);
+    assert.deepEqual(element('grants').children[0].children[2].children.map(b=>b.textContent),
+      ['体組成の共有を許可','記録の追加を許可','接続を解除']);
     confirmed=false;
     await menuToggle().onclick();
-    assert.equal(drafts,false);
+    assert.equal(writing,false);
     confirmed=true;
     await menuToggle().onclick();
-    assert.equal(drafts,true);
-    assert.equal(menuToggle().textContent,'下書き送信を停止');
+    assert.equal(writing,true);
+    assert.equal(menuToggle().textContent,'記録の追加を停止');
     await menuToggle().onclick();
-    assert.equal(drafts,false);
-    await element('grants').children[0].children[1].children[2].onclick();
+    assert.equal(writing,false);
+    await element('grants').children[0].children[2].children[2].onclick();
     assert.equal(revoked,true);
     assert.deepEqual(updates,[true,false]);
     const stale=toggle();
@@ -394,4 +394,55 @@ test('a different menu consent cannot complete the connection',async()=>{
   await page.el('retrySharing').onclick();
   assert.equal(page.approvals,1);
   assert.equal(page.redirect,callback+'?code=example');
+});
+
+test('Fitbit sharing is scoped to one ChatGPT connection and removed after logout',async()=>{
+  const review=require('../review.js');
+  class Node {
+    children=[];
+    append(...nodes){this.children.push(...nodes);}
+    set textContent(value){this.value=value;this.children=[];}
+    get textContent(){return this.value;}
+  }
+  const nodes={},element=id=>nodes[id]??=new Node();
+  const grants=['one','two'].map(client=>({client,consent:'grant-'+client,enabled:false}));
+  const oauth=()=>({listGrants:async()=>({data:grants.map(({client:id})=>({client:{id,name:id}}))})});
+  let allowed=false,changes=0;
+  const fitbitRequest=async(user,params)=>{
+    assert.equal(user,'alice');
+    if(params.action==='status') return {connected:true,sleep:true,vitals:true,grants};
+    assert.equal(params.action,'share');
+    assert.equal(params.consent,'grant-two');
+    grants[1].enabled=params.enabled;
+    changes++;
+    return {ok:true};
+  };
+  global.document={createElement:()=>new Node()};
+  global.confirm=()=>allowed;
+  try {
+    const ui=review.create({element,config:{url:'https://example.test'},owner:()=>'alice',oauth,
+      request:async()=>grants.map(g=>({...g,enabled:false})),fitbitRequest});
+    await ui.refresh();
+    assert.equal(element('chatSummary').textContent,'2件の接続');
+    element('connections').open=true;
+    await element('connections').ontoggle();
+    const section=()=>element('grants').children[1];
+    const toggle=()=>section().children[2].children.find(n=>n.textContent.startsWith('Fitbit'));
+    assert.ok(!section().open);
+    await toggle().onclick();
+    assert.equal(changes,0);
+    allowed=true;
+    await toggle().onclick();
+    assert.equal(changes,1);
+    assert.equal(section().open,true);
+    assert.equal(grants[0].enabled,false);
+    assert.match(toggle().textContent,/停止/);
+    await toggle().onclick();
+    assert.equal(grants[1].enabled,false);
+    const stale=toggle();
+    ui.reset();
+    await stale.onclick();
+    assert.equal(changes,2);
+    assert.equal(element('grants').children.length,0);
+  } finally {delete global.document;delete global.confirm;}
 });

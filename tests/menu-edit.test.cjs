@@ -16,7 +16,7 @@ test('menu MCP uses scoped access, exact previews, single-use confirmation and r
       try { return {data:await chat(args)}; } catch(error) { return {error}; }
     });
     assert.deepEqual(Object.keys(tools).sort(),[
-      'apply_my_menu','preview_my_menu','read_my_measurements','read_my_menu','read_my_workouts','send_my_workout_draft','show_my_training_chart'
+      'add_my_workouts','apply_my_menu','preview_my_menu','preview_my_workouts','read_my_measurements','read_my_menu','read_my_workouts','show_my_training_chart'
     ]);
     assert.equal(tools.read_my_menu.info.annotations.readOnlyHint,true);
     assert.match(tools.read_my_workouts.info.description,/read_my_menu.*推測しない/);

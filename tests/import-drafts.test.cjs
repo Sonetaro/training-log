@@ -1,35 +1,29 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {PGlite,toolsFor,setup} = require('./oauth-helper.cjs');
+const {PGlite,setup} = require('./oauth-helper.cjs');
 const csv = require('../csv-import.js');
 const model = require('../model.js');
 const sync = require('../sync.js');
 const sample = {date:'2025-01-03',session:1,exercise:'懸垂',set:1,load_type:'assisted',kg:12.5,reps:6};
 
-test('only approved OAuth sessions can submit, only the owner app can review and atomically accept once',async()=>{
+test('legacy database before migration: only approved OAuth sessions can submit, only the owner app can review and atomically accept once',async()=>{
   const db = new PGlite();
   try {
     const {alice,bob,bobApp,login,oauth,rpc,client,session,session2,other,grant,bobGrant,bobSession} = await setup(db);
     const access=(id=null,allow=null)=>rpc('import_draft_access($1,$2)',[id,allow]);
     const draft=(action,id=null,sets=null)=>rpc('workout_draft($1,$2,$3)',[action,id,sets && JSON.stringify(sets)]);
     const accept=(id,records,seen={})=>rpc('accept_workout_draft($1,$2,$3)',[id,JSON.stringify(records),JSON.stringify(seen)]);
-    const {send_my_workout_draft:tool}=await toolsFor(async(name,args)=>{
-      assert.equal(name,'workout_draft');
-      assert.equal(args.p_action,'send');
-      try { return {data:await draft('send',null,args.p_sets)}; }
-      catch(error){ return {error}; }
-    });
-    assert.equal(tool.info.annotations.readOnlyHint,false);
-    assert.equal(tool.info.annotations.destructiveHint,false);
+    const send=rows=>draft('send',null,rows.map(s=>({
+      date:s.date,session:String(s.session),exercise:s.exercise,set:String(s.set),load_type:s.load_type,
+      kg:String(s.kg??''),reps:String(s.reps),time:s.time??'',review:s.review??'',
+    })));
     const sets=[sample,{...sample,set:2,time:'11:00'}, {...sample,set:3,kg:null,review:'補助量を確認'}];
-    for (const invalid of [[],Array(101).fill(sample),[{...sample,user_id:bob}],[{...sample,kg:-5}],[{...sample,reps:1.5}]])
-      assert.throws(()=>tool.run({sets:invalid}));
     await login();
     assert.ok((await access()).every(x=>!x.enabled));
     await assert.rejects(access(bobGrant,true),/Consent/);
     await assert.rejects(draft('send'),/Session/);
     await oauth();
-    assert.match((await tool.run({sets})).content[0].text,/許可/);
+    await assert.rejects(send(sets),/consent/);
     await assert.rejects(access(grant,true),/Session/);
     await login();
     await access(grant,true);
@@ -41,9 +35,8 @@ test('only approved OAuth sessions can submit, only the owner app can review and
     for(const bad of [[],[{user_id:bob}],Array(101).fill({})])
       await assert.rejects(draft('send',null,bad),/Invalid draft/);
     for(let n=0;n<2;n++) {
-      const output=JSON.parse((await tool.run({sets})).content[0].text);
+      const output=await send(sets);
       assert.equal(output.status,'pending');
-      assert.equal(output.sets,3);
       assert.equal(output.user_id,undefined);
     }
     await login();
@@ -79,21 +72,21 @@ test('only approved OAuth sessions can submit, only the owner app can review and
     assert.deepEqual(saved,records);
     assert.ok(csv.inspect(rows,saved).slice(0,2).every(e=>!e.include));
     await oauth();
-    for(let set=1;set<=10;set++) assert.ok(!(await tool.run({sets:[{...sample,set}]})).isError);
-    assert.match((await tool.run({sets})).content[0].text,/10件/);
+    for(let set=1;set<=10;set++) assert.equal((await send([{...sample,set}])).status,'pending');
+    assert.equal((await send(sets)).status,'full');
     await login();
     const pending=(await draft('list'))[0].id;
     await draft('discard',pending);
     assert.ok((await accept(pending,records)).unavailable);
     await db.exec("reset role; update training_private.workout_drafts set created_at=now()-interval '8 days'; set role authenticated");
     assert.deepEqual(await draft('list'),[]);
-    await oauth(); await tool.run({sets});
+    await oauth(); await send(sets);
     await login(); await access(grant,false);
     assert.deepEqual(await draft('list'),[]);
     await access(grant,true);
-    await oauth(); await tool.run({sets});
+    await oauth(); await send(sets);
     await db.exec("reset role; update auth.oauth_consents set granted_at=granted_at+interval '1 second'; set role authenticated");
-    assert.match((await tool.run({sets})).content[0].text,/許可/);
+    await assert.rejects(send(sets),/consent/);
     await login();
     assert.deepEqual(await draft('list'),[]);
     assert.equal((await db.query('select * from public.training_items')).rows.length,1);

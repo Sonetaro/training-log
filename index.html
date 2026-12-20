@@ -9,18 +9,18 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/barbell-32.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>トレーニング記録</title>
-  <link rel="stylesheet" href="styles.css?v=20261218">
+  <link rel="stylesheet" href="styles.css?v=20261220-direct">
   <script src="config.js?v=20261211-review" defer></script>
   <script src="model.js?v=20261217-assist" defer></script>
   <script src="cloud-config.js" defer></script>
   <script src="sync.js?v=20261217-csv" defer></script>
-  <script src="review.js?v=20261219-drafts" defer></script>
+  <script src="review.js?v=20261220-direct" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
-  <script src="fitbit.js?v=20261219-1" defer></script>
-  <script src="cloud.js?v=20261219-fitbit" defer></script>
-  <script src="csv-import.js?v=20261219-drafts" defer></script>
+  <script src="fitbit.js?v=20261220-direct" defer></script>
+  <script src="cloud.js?v=20261220-direct" defer></script>
+  <script src="csv-import.js?v=20261220-direct" defer></script>
   <script src="menu-transfer.js?v=20261218" defer></script>
   <script src="app.js?v=20261218" defer></script>
 </head>
@@ -104,84 +104,90 @@
           <p id="menuStatus" class="muted" role="status"></p>
         </form>
       </details>
-      <details id="fitbit" hidden>
-        <summary>Fitbit連携</summary>
-        <p id="fitStatus" class="muted" role="status"></p>
-        <div id="fitStart" hidden>
-          <p>トレーニングの振り返りのため、Google Healthから睡眠時間・睡眠段階・安静時心拍数・心拍変動を読み取ります。体重は取得しません。</p>
-          <p class="muted">接続情報はSupabaseで暗号化して保存します。測定値は接続の確認や振り返りの際に取得し、アプリには保存しません。別途許可した接続から依頼すると日別の集計をChatGPT（OpenAI）に送ります。</p>
-          <button id="fitConnect">Googleで接続</button>
-        </div>
-        <div id="fitActive" hidden>
-          <button id="fitCheck">接続を確認</button>
-          <button id="fitOff" class="text-button danger">接続を解除</button>
-          <h3>ChatGPTに共有</h3>
-          <p class="muted">許可した接続からの依頼時に、日別集計をOpenAIに送ります。筋トレの振り返りに使えます。設定は接続ごとに変更できます。</p>
-          <div id="fitGrants"></div>
-        </div>
-        <p id="fitMessage" role="status" class="muted"></p>
-        <a class="muted" href="fitbit-privacy.html" target="_blank" rel="noopener">データの利用と削除について</a>
-      </details>
-      <details id="connections">
-        <summary>ChatGPT連携</summary>
-        <button id="connectionLogin" class="text-button">ログインして連携する</button>
-        <div id="connectionPanel" hidden>
-          <p id="connectionStatus" class="muted" role="status"></p>
-          <div id="grants"></div>
-          <details id="connectionHelp">
-            <summary>接続方法・ヘルプ</summary>
-            <p class="muted"><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPTのプラグイン</a>で「＋」→「カスタム MCP サーバーを追加」を開き、下のURLを入力します。</p>
-            <input id="reviewEndpoint" readonly aria-label="MCPサーバーURL">
-            <button id="copyEndpoint">接続先をコピー</button>
-            <ol class="muted">
-              <li>「OAuthの詳細設定」で「ユーザー定義の OAuth クライアント」を選び、表示されたコールバック URL をアプリの管理者に伝えます。</li>
-              <li>管理者から受け取ったクライアント ID を入力し、トークンの認証方法に「none」を選びます。シークレット欄は空欄です。</li>
-              <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認し、共有内容を確認して連携します。</li>
-            </ol>
-            <details id="chartHelp">
-              <summary>ChatGPTでグラフを見る</summary>
-              <p class="muted">「トレーニング記録」を選んで、次の文を送ります。期間や種目は変更できます。</p>
-              <textarea id="chartPrompt" aria-label="グラフの依頼文" rows="4" readonly>show_my_training_chart で今日までの直近12週間のグラフを表示して。日本の日付で、週間セット数・総重量・実施日数と各種目の推移を見たい。体組成は含めないで。</textarea>
-              <button id="copyChartPrompt">依頼文をコピー</button>
-              <p id="chartCopyStatus" class="muted" role="status"></p>
-              <p class="muted">「今月のベンチプレスをグラフにして」でも指定できます。体組成を見るときは、共有を許可して「今月の体重の推移を見せて」と頼みます。</p>
-              <p class="muted">機能が見つからないときはChatGPTの「設定」→「プラグイン」→「トレーニング記録」で「ツールを更新」を押してください。</p>
-            </details>
-            <details id="menuHelp">
-              <summary>メニューを読み取れない・編集できないとき</summary>
+      <details id="integrations">
+        <summary>連携</summary>
+        <details id="connections">
+          <summary>ChatGPT <small id="chatSummary">未接続</small></summary>
+          <button id="connectionLogin" class="text-button">ログインして連携する</button>
+          <div id="connectionPanel" hidden>
+            <p id="connectionStatus" class="muted" role="status"></p>
+            <div id="grants"></div>
+            <details id="connectionHelp">
+              <summary>接続方法・ヘルプ</summary>
+              <p class="muted"><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPTのプラグイン</a>で「＋」→「カスタム MCP サーバーを追加」を開き、下のURLを入力します。</p>
+              <input id="reviewEndpoint" readonly aria-label="MCPサーバーURL">
+              <button id="copyEndpoint">接続先をコピー</button>
               <ol class="muted">
-                <li>上に「連携内容を確認」があれば、共有範囲を確認してください。</li>
-                <li>ChatGPTの「設定」→「プラグイン」→「トレーニング記録」で「ツールを更新」を押します。</li>
-                <li>「トレーニング記録」を選んで下の文を送ります。機能が見つからなければ新しいチャットで試してください。</li>
+                <li>「OAuthの詳細設定」で「ユーザー定義の OAuth クライアント」を選び、表示されたコールバック URL をアプリの管理者に伝えます。</li>
+                <li>管理者から受け取ったクライアント ID を入力し、トークンの認証方法に「none」を選びます。シークレット欄は空欄です。</li>
+                <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認し、共有内容を確認して連携します。</li>
               </ol>
-              <textarea id="menuCheck" aria-label="メニュー連携の確認用メッセージ" rows="4" readonly>read_my_menu で現在のメニュー設定と更新番号を取得して。履歴から推測せず、preview_my_menu と apply_my_menu が使えるかも確認して。提案や保存はしないで。</textarea>
-              <button id="copyMenuCheck">確認用の文をコピー</button>
-              <p id="menuCheckStatus" role="status" class="muted"></p>
+              <details>
+                <summary>ChatGPTから記録を追加する</summary>
+                <p>使う接続で「記録の追加を許可」を選び、ChatGPTで「この記録を追加したい。まず内容を見せて」と頼みます。日付・種目・重量・回数と除外分を確認して承認してください。</p>
+                <p class="muted">1回100セットまで。同日の同じ種目は重複候補として除外します。同期後は「過去の記録を取り込む」の「取り込み履歴」から取り消せます。機能が見つからない場合はプラグインの「ツールを更新」を押してください。</p>
+              </details>
+              <details id="chartHelp">
+                <summary>ChatGPTでグラフを見る</summary>
+                <p class="muted">「トレーニング記録」を選んで、次の文を送ります。期間や種目は変更できます。</p>
+                <textarea id="chartPrompt" aria-label="グラフの依頼文" rows="4" readonly>show_my_training_chart で今日までの直近12週間のグラフを表示して。日本の日付で、週間セット数・総重量・実施日数と各種目の推移を見たい。体組成は含めないで。</textarea>
+                <button id="copyChartPrompt">依頼文をコピー</button>
+                <p id="chartCopyStatus" class="muted" role="status"></p>
+                <p class="muted">「今月のベンチプレスをグラフにして」でも指定できます。体組成を見るときは、共有を許可して「今月の体重の推移を見せて」と頼みます。</p>
+                <p class="muted">機能が見つからないときはChatGPTの「設定」→「プラグイン」→「トレーニング記録」で「ツールを更新」を押してください。</p>
+              </details>
+              <details id="menuHelp">
+                <summary>メニューを読み取れない・編集できないとき</summary>
+                <ol class="muted">
+                  <li>上に「連携内容を確認」があれば、共有範囲を確認してください。</li>
+                  <li>ChatGPTの「設定」→「プラグイン」→「トレーニング記録」で「ツールを更新」を押します。</li>
+                  <li>「トレーニング記録」を選んで下の文を送ります。機能が見つからなければ新しいチャットで試してください。</li>
+                </ol>
+                <textarea id="menuCheck" aria-label="メニュー連携の確認用メッセージ" rows="4" readonly>read_my_menu で現在のメニュー設定と更新番号を取得して。履歴から推測せず、preview_my_menu と apply_my_menu が使えるかも確認して。提案や保存はしないで。</textarea>
+                <button id="copyMenuCheck">確認用の文をコピー</button>
+                <p id="menuCheckStatus" role="status" class="muted"></p>
+              </details>
+              <details id="menuTransfer">
+                <summary>コピーと貼り付けでメニューを編集</summary>
+                <p class="muted">設定をChatGPTに貼り、変更希望を伝えます。履歴や体組成は含みません。15分以内にこの画面へ戻ってください。</p>
+                <button id="copyMenus">メニュー設定をコピー</button>
+                <textarea id="menuPrompt" readonly hidden aria-label="コピー用のメニュー設定" rows="5"></textarea>
+                <label for="menuReply">ChatGPTの変更案（JSON）</label>
+                <textarea id="menuReply" rows="4" spellcheck="false" autocomplete="off" placeholder="コードをここに貼り付け"></textarea>
+                <button id="previewReply">変更内容を確認</button>
+                <p id="transferStatus" class="muted" role="status"></p>
+                <div id="menuDiff"></div>
+                <button class="primary" id="applyReply" hidden>この変更を保存</button>
+              </details>
+              <details id="review">
+                <summary>連携せずに記録をコピー</summary>
+                <label for="reviewPeriod">期間</label>
+                <select id="reviewPeriod"><option value="week">今週（月曜から今日）</option><option value="last">先週（月〜日）</option><option value="28">直近4週間</option></select>
+                <p id="reviewStatus" class="muted" role="status"></p>
+                <div id="reviewResult" hidden>
+                  <textarea id="reviewText" aria-label="コピーする記録" readonly rows="6"></textarea>
+                  <div class="row wrap"><button id="copyReview" class="primary">記録をコピー</button></div>
+                </div>
+              </details>
             </details>
-            <details id="menuTransfer">
-              <summary>コピーと貼り付けでメニューを編集</summary>
-              <p class="muted">設定をChatGPTに貼り、変更希望を伝えます。履歴や体組成は含みません。15分以内にこの画面へ戻ってください。</p>
-              <button id="copyMenus">メニュー設定をコピー</button>
-              <textarea id="menuPrompt" readonly hidden aria-label="コピー用のメニュー設定" rows="5"></textarea>
-              <label for="menuReply">ChatGPTの変更案（JSON）</label>
-              <textarea id="menuReply" rows="4" spellcheck="false" autocomplete="off" placeholder="コードをここに貼り付け"></textarea>
-              <button id="previewReply">変更内容を確認</button>
-              <p id="transferStatus" class="muted" role="status"></p>
-              <div id="menuDiff"></div>
-              <button class="primary" id="applyReply" hidden>この変更を保存</button>
-            </details>
-            <details id="review">
-              <summary>連携せずに記録をコピー</summary>
-              <label for="reviewPeriod">期間</label>
-              <select id="reviewPeriod"><option value="week">今週（月曜から今日）</option><option value="last">先週（月〜日）</option><option value="28">直近4週間</option></select>
-              <p id="reviewStatus" class="muted" role="status"></p>
-              <div id="reviewResult" hidden>
-                <textarea id="reviewText" aria-label="コピーする記録" readonly rows="6"></textarea>
-                <div class="row wrap"><button id="copyReview" class="primary">記録をコピー</button></div>
-              </div>
-            </details>
-          </details>
-        </div>
+          </div>
+        </details>
+        <details id="fitbit" hidden>
+          <summary>Fitbit <small id="fitSummary"></small></summary>
+          <p id="fitStatus" class="muted" role="status"></p>
+          <div id="fitStart" hidden>
+            <p>トレーニングの振り返りのため、Google Healthから睡眠時間・睡眠段階・安静時心拍数・心拍変動を読み取ります。体重は取得しません。</p>
+            <p class="muted">接続情報はSupabaseで暗号化して保存します。測定値は接続の確認や振り返りの際に取得し、アプリには保存しません。別途許可した接続から依頼すると日別の集計をChatGPT（OpenAI）に送ります。</p>
+            <button id="fitConnect">Googleで接続</button>
+          </div>
+          <div id="fitActive" hidden>
+            <button id="fitCheck">接続を確認</button>
+            <button id="fitOff" class="text-button danger">接続を解除</button>
+            <p class="muted">共有先は「連携」の「ChatGPT」で変更できます。</p>
+          </div>
+          <p id="fitMessage" role="status" class="muted"></p>
+          <a class="muted" href="fitbit-privacy.html" target="_blank" rel="noopener">データの利用と削除について</a>
+        </details>
       </details>
       <details id="requests">
         <summary>機能リクエスト</summary>
@@ -224,14 +230,9 @@
       <details id="csvImport">
         <summary>過去の記録を取り込む</summary>
         <section id="draftInbox" hidden>
-          <div class="row between"><h3>ChatGPTからの下書き</h3><button id="draftRefresh">更新</button></div>
+          <div class="row between"><h3>移行前の下書き</h3><button id="draftRefresh">更新</button></div>
           <p class="muted" id="draftStatus" role="status"></p>
           <div id="draftList"></div>
-          <details><summary>下書きの送り方</summary>
-            <p>「ChatGPT連携」で使う接続の「下書き送信を許可」を押します。ChatGPTで「トレーニング記録」を選び、スクリーンショットと一緒に次の文を送ってください。</p>
-            <p>「画像の筋トレ記録を下書きでアプリに送って。不明な値は推測せず要確認にして」</p>
-            <small>1件100セットまで、未処理は10件まで。7日以内に確認してください。機能が出ない場合はChatGPTで「ツールを更新」を押してください。</small>
-          </details>
         </section>
         <details id="csvSource" open><summary>CSVから取り込む</summary>
         <p class="muted">旧アプリのスクリーンショットと変換用の依頼文を自分のChatGPTに渡し、作成されたCSVをここで確認します。1回に300セッション・5,000セットまで取り込めます。</p>

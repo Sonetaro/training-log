@@ -126,7 +126,7 @@ function consent() {
       if (menu?.consent !== current.consent || !menu.enabled) throw Error();
       finish(url);
     } catch {
-      message('接続は許可されましたが、共有設定を確認できません。再試行するか、アプリの「設定」→「ChatGPT連携」で状態を確認してください。');
+      message('接続は許可されましたが、共有設定を確認できません。再試行するか、アプリの「設定」→「連携」→「ChatGPT」で状態を確認してください。');
       retry.onclick = () => completeSharing(url, enabled, consentId);
       retry.hidden = false;
     }

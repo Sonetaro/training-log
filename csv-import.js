@@ -207,7 +207,7 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
     user = next; request = send; sync = reload; base = {};
     listId++;
     inbox.innerHTML = inboxStatus.textContent = '';
-    el('draftInbox').hidden = !user;
+    el('draftInbox').hidden = true;
     el('csvSource').open = !user;
     el('csvLogin').hidden = !!user;
     save.hidden = !user;
@@ -228,6 +228,7 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
     try {
       const drafts = await draftRequest('list');
       if (id !== listId) return;
+      el('draftInbox').hidden = !drafts.length;
       inbox.innerHTML = drafts.map(d => {
         const period = d.first_day ? d.first_day + (d.last_day !== d.first_day ? ' 〜 '+d.last_day : '') : '日付なし';
         const expires = new Date(d.expires_at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -240,6 +241,7 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
         clear(); message('この下書きは処理済み、または期限切れです。履歴をご確認ください。');
       }
     } catch {
+      if (id === listId && user) el('draftInbox').hidden = false;
       if (id === listId) inboxStatus.textContent = '下書きを取得できません。通信状態を確認して更新してください。';
     }
   }
@@ -332,12 +334,13 @@ function createCSVImport({ element: el, escapeHTML: esc }) {
       const id = match[1];
       if (!groups.has(id)) groups.set(id,{id,at:item.updated_at,n:0,sets:0});
       const group = groups.get(id);
+      group.source = item.payload.menuLabel?.startsWith('ChatGPT ') ? 'ChatGPT · ' : '';
       group.n++;
       group.sets += TrainingModel.countSets(item.payload);
     }
     el('csvBatches').hidden = !user || !groups.size;
     el('csvUndoList').innerHTML = [...groups.values()].sort((a,b)=>b.at.localeCompare(a.at)).map(g=>
-      '<article class="row between"><small>'+esc(new Date(g.at).toLocaleString('ja-JP'))+'<br>'+g.n+'セッション · '+g.sets+'セット</small>' +
+      '<article class="row between"><small>'+g.source+esc(new Date(g.at).toLocaleString('ja-JP'))+'<br>'+g.n+'セッション · '+g.sets+'セット</small>' +
       '<button class="text-button danger" data-undo="'+g.id+'">取り消す</button></article>').join('');
   }
 

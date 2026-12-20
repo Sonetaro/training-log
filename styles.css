@@ -182,9 +182,15 @@ input[aria-invalid="true"] { border-color: #a02d2d; }
 #menuDiff { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
 #menuTransfer button { margin-bottom: 10px; }
 #menuDiff:not(:empty) { margin: 8px 0 16px; padding-left: 12px; border-left: 2px solid var(--line); }
+#integrations > details { border-top: 1px solid var(--line); }
+#integrations > details > summary { display: flex; align-items: center; gap: 10px; padding: 13px 0; }
+#integrations summary small { margin-left: auto; font-weight: 400; color: var(--muted); }
+#connectionStatus:empty { display: none; }
 #grants { overflow-wrap: anywhere; }
-#grants section { padding: 12px 0; border-bottom: 1px solid var(--line); }
-#grants .row { gap: 6px; margin-top: 8px; }
+#grants details { padding: 0 0 8px; border-bottom: 1px solid var(--line); }
+#grants details > summary { color: var(--ink); font-weight: 550; }
+#grants .row { gap: 6px; margin: 8px 0; }
+#grants p { font-size: .8125rem; margin: 0 0 8px; }
 #grants button { font-size: .8125rem; padding: 6px 8px; }
 
 .body-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

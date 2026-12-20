@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles.css?v=20261217-simple">
   <script src="cloud-config.js" defer></script>
   <script src="vendor/supabase-2.120.0.js" defer></script>
-  <script src="consent.js?v=20261217-simple" defer></script>
+  <script src="consent.js?v=20261220-direct" defer></script>
 </head>
 <body>
   <main>
@@ -30,12 +30,12 @@
       <h2 id="account"></h2>
       <p id="connectionName" class="muted"></p>
       <p>連携中は、同期したトレーニング記録とメニューを常にChatGPTに共有します。</p>
-      <p>分割法・種目・セット数・補助重量・順番は、ChatGPTで変更案を確認してから反映します。記録の変更や削除はできません。過去記録の下書き送信は初期状態でオフです。連携後にアプリで許可し、取り込みごとに内容を確認します。</p>
+      <p>分割法・種目・セット数・補助重量・順番は、ChatGPTで変更案を確認してから反映します。既存記録の変更や削除はできません。記録の追加は初期オフです。接続ごとにアプリで許可すると、ChatGPTで内容を承認して追加できます。</p>
       <label class="checkbox"><input id="shareMeasurements" type="checkbox" aria-describedby="sharingDetails"><strong>体重・体脂肪率・筋肉量も共有する</strong></label>
-      <p id="sharingDetails" class="muted">チェックを外すと、測定日と体組成は共有されません。後から「設定」→「ChatGPT連携」で変更できます。</p>
+      <p id="sharingDetails" class="muted">チェックを外すと、測定日と体組成は共有されません。後から「設定」→「連携」→「ChatGPT」で変更できます。</p>
       <p class="muted">過去と今後の記録（日付・メニュー名・種目・重量・回数・時刻と、選択した場合は体組成）を最大31日ずつ読み取れます。グラフは指定期間を分けて集計し、最大366日分を表示します。</p>
       <p id="scopes" class="muted"></p>
-      <p class="muted">「設定」→「ChatGPT連携」で接続を解除すると、共有が終了します。取得済みのチャットには記録が残ります。</p>
+      <p class="muted">「設定」→「連携」→「ChatGPT」で接続を解除すると、共有が終了します。取得済みのチャットには記録が残ります。</p>
       <div class="row wrap"><button id="allow" class="primary" disabled>連携する</button><button id="deny">許可しない</button></div>
     </section>
     <button id="retrySharing" hidden>共有設定を再確認</button>
