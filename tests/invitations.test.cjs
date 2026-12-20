@@ -59,3 +59,30 @@ test('only a signed-in owner can delegate invites, and only an interactive invit
     await db.close();
   }
 });
+
+test('invite keeps the one-time code outside the chat prompt and matches the app help',()=>{
+  const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+  const invite=read('supabase/templates/invite-user.html');
+  const app=read('index.html');
+  const help=app.slice(app.indexOf('<details id="connectionHelp">'),app.indexOf('<details id="fitbit"'));
+  const setup=read('supabase/SETUP.md');
+  const prompt=invite.match(/<div style="border:[^>]+>([\s\S]*?)<\/div>/)[1];
+  assert.deepEqual(invite.match(/{{[^}]*}}/g),['{{ .Token }}']);
+  assert.ok(invite.indexOf('{{ .Token }}')<invite.indexOf(prompt));
+  assert.doesNotMatch(prompt,/\{\{|\?invite=|ConfirmationURL/);
+  assert.match(invite,/href="https:\/\/sonetaro.github.io\/training-log\/\?invite=1"/);
+  const endpoint=read('cloud-config.js').match(/https:\/\/[a-z0-9]+\.supabase\.co/)[0];
+  assert.ok(prompt.includes(endpoint+'/functions/v1/training-log'));
+  for (const text of [prompt,help,setup]) {
+    for (const term of ['https://chatgpt.com/plugins','ユーザー定義の OAuth クライアント','コールバック URL','クライアント ID','none','openid','offline_access','OIDC','連携する','連携せずに記録をコピー'])
+      assert.ok(text.includes(term),term);
+  }
+  for (const text of [invite,help,setup]) {
+    for (const term of ['初期オフ','記録の追加を許可','承認','取り込み履歴'])
+      assert.ok(text.includes(term),term);
+    assert.doesNotMatch(text,/「ChatGPT連携」|「Fitbit連携」|send_my_workout_draft|下書き送信を許可/);
+  }
+  for(const term of ['登録・ログイン','ログインして同期','同期済み','「設定」→「連携」→「ChatGPT」'])
+    assert.ok(invite.includes(term),term);
+  assert.match(setup,/preview_my_workouts[\s\S]*add_my_workouts/);
+});

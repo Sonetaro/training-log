@@ -114,18 +114,20 @@
             <div id="grants"></div>
             <details id="connectionHelp">
               <summary>接続方法・ヘルプ</summary>
-              <p class="muted"><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPTのプラグイン</a>で「＋」→「カスタム MCP サーバーを追加」を開き、下のURLを入力します。</p>
+              <p class="muted">パソコンで<a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPTのプラグイン</a>を開き、「＋」→「カスタム MCP サーバーを追加」を選びます。名前は「トレーニング記録」、認証は OAuth にして、下のURLを貼り付けます。</p>
               <input id="reviewEndpoint" readonly aria-label="MCPサーバーURL">
               <button id="copyEndpoint">接続先をコピー</button>
               <ol class="muted">
-                <li>「OAuthの詳細設定」で「ユーザー定義の OAuth クライアント」を選び、表示されたコールバック URL をアプリの管理者に伝えます。</li>
-                <li>管理者から受け取ったクライアント ID を入力し、トークンの認証方法に「none」を選びます。シークレット欄は空欄です。</li>
-                <li>スコープは openid と offline_access を選び、OIDC をオフにします。プラグインを作成し、自分のメールで本人確認し、共有内容を確認して連携します。</li>
+                <li>「OAuthの詳細設定」で「ユーザー定義の OAuth クライアント」を選びます。招待メールの引用文を消して、コールバック URL だけを返信してください。</li>
+                <li>管理者から届いた自分専用のクライアント ID を入力します。シークレットは空欄、認証方法は none、スコープは openid と offline_access のみ、OIDC はオフにして作成します。</li>
+                <li>登録したメールアドレスで本人確認します。新しい確認コードは本人確認画面にだけ入力してください。</li>
+                <li>記録とメニューは連携中に共有されます。体組成を共有しない場合はチェックを外し、「連携する」を押します。</li>
+                <li>ChatGPTで「トレーニング記録」を選び、「今週の記録を見せて」と頼みます。</li>
               </ol>
               <details>
                 <summary>ChatGPTから記録を追加する</summary>
-                <p>使う接続で「記録の追加を許可」を選び、ChatGPTで「この記録を追加したい。まず内容を見せて」と頼みます。日付・種目・重量・回数と除外分を確認して承認してください。</p>
-                <p class="muted">1回100セットまで。同日の同じ種目は重複候補として除外します。同期後は「過去の記録を取り込む」の「取り込み履歴」から取り消せます。機能が見つからない場合はプラグインの「ツールを更新」を押してください。</p>
+                <p>記録の追加は接続ごとに初期オフです。使う接続で「記録の追加を許可」を選び、ChatGPTで「この記録を追加したい。まず内容を見せて」と頼みます。日付・種目・重量・回数・セット数と除外分を確認し、チャットで承認すると保存されます。</p>
+                <p class="muted">1回100セットまで。同日の同じ種目は重複候補として除外します。追加案は15分間有効です。同期後に「設定」→「過去の記録を取り込む」→「取り込み履歴」で取り消せます。編集済みの記録は残ります。機能が見つからない場合はプラグインの「ツールを更新」を押してください。</p>
               </details>
               <details id="chartHelp">
                 <summary>ChatGPTでグラフを見る</summary>
