@@ -35,7 +35,62 @@ const TrainingCloud = (() => {
     return fetch(input, { ...init, signal: controller.signal }).finally(() => { clearTimeout(timer); init.signal?.removeEventListener('abort', abort); });
   };
 
-  function create({ config, model, read, apply, canApply, blocked, measurements, imports, transfer }) {
+  // Revisions include deletions. A timestamp watermark could skip writes that
+  // commit out of order, so compare the compact key list on every refresh.
+  async function listChanges(request, userId, base, checkRow) {
+    const fields = 'user_id,item_key,payload,deleted,revision,updated_at';
+    const failed = () => Error('同期結果を確認できません。');
+    async function fetchRows(select, filter, limit) {
+      const query = new URLSearchParams({
+        select, user_id: 'eq.' + userId, item_key: filter, order: 'item_key.asc', limit: String(limit),
+      });
+      const data = await request(userId, 'training_items?' + query, { cache: 'no-store' });
+      if (!Array.isArray(data)) throw failed();
+      return data;
+    }
+    async function scan(select) {
+      const rows = [];
+      let cursor = '';
+      while (true) {
+        const page = await fetchRows(select, 'gt.' + cursor, 500);
+        for (const row of page) {
+          if (typeof row?.item_key !== 'string' || !row.item_key ||
+              !Number.isSafeInteger(row.revision) || row.revision < 1) throw failed();
+          rows.push(row);
+        }
+        if (page.length < 500) return rows;
+        if (page.at(-1).item_key === cursor) throw failed();
+        cursor = page.at(-1).item_key;
+      }
+    }
+    const full = async () => (await scan(fields)).map(row => checkRow(row, userId));
+    if (!Object.keys(base).length) return full();
+    const changed = [];
+    for (const row of await scan('item_key,revision')) {
+      const previous = base[row.item_key];
+      if (previous?.revision === row.revision) continue;
+      if (previous && previous.revision > row.revision) throw failed();
+      // Only interpolate app-generated keys. Older free-form IDs use the full path.
+      if (!/^(menus|record:[a-zA-Z0-9:_-]{1,80})$/.test(row.item_key)) return full();
+      changed.push(row);
+    }
+    const result = [];
+    for (let i = 0; i < changed.length; i += 40) {
+      const batch = changed.slice(i, i + 40);
+      const expected = new Map(batch.map(row => [row.item_key, row.revision]));
+      const filter = 'in.(' + batch.map(row => '"' + row.item_key + '"').join(',') + ')';
+      for (const row of await fetchRows(fields, filter, batch.length)) {
+        checkRow(row, userId);
+        if (!expected.has(row.item_key) || row.revision < expected.get(row.item_key)) throw failed();
+        expected.delete(row.item_key);
+        result.push(row);
+      }
+      if (expected.size) throw failed();
+    }
+    return result;
+  }
+
+  function create({ config, model, read, apply, applyBatch, canApply, blocked, measurements, imports, transfer }) {
     let client, engine, session, retryTimer, pullTimer, initialized = false, stopped = false, lastError = '', starting;
     let syncStatus;
     let authBusy = false, sendAvailableAt = 0, codeTimer;
@@ -114,18 +169,7 @@ const TrainingCloud = (() => {
       oauth: () => client.auth.oauth, fitbitRequest,
     });
     const transport = {
-      async list(userId) {
-        const rows = [];
-        let cursor = '';
-        while (true) {
-          const query = new URLSearchParams({ select: 'user_id,item_key,payload,deleted,revision,updated_at', user_id: 'eq.' + userId, item_key: 'gt.' + cursor, order: 'item_key.asc', limit: '500' });
-          const data = await request(userId, 'training_items?' + query);
-          if (!Array.isArray(data)) throw Error('同期結果を確認できません。');
-          for (const row of data) rows.push(checkRow(row, userId));
-          if (data.length < 500) return rows;
-          cursor = data.at(-1).item_key;
-        }
-      },
+      list: (userId, base) => listChanges(request, userId, base, checkRow),
       async put(userId, key, payload, revision) {
         const data = await request(userId, 'rpc/save_training_item', { method: 'POST', body: JSON.stringify({ p_item_key: key, p_payload: payload, p_base_revision: revision }) });
         if (typeof data?.ok !== 'boolean') throw Error('同期結果を確認できません。');
@@ -211,14 +255,14 @@ const TrainingCloud = (() => {
       }
     }
     async function start() {
-      if (!configured(config)) return;
+      if (initialized || stopped || !configured(config)) return;
       if (starting) return starting;
       element('cloudAction').hidden = false;
       starting = (async () => {
         try {
           const raw = localStorage.getItem(metaKey);
           const meta = raw ? JSON.parse(raw) : TrainingSync.blankMeta();
-          engine = new TrainingSync.Engine({ project: config.url, meta, read, apply, canApply, saveMeta: value => localStorage.setItem(metaKey, JSON.stringify(value)), transport, onStatus: setStatus });
+          engine = new TrainingSync.Engine({ project: config.url, meta, read, apply, applyBatch, canApply, saveMeta: value => localStorage.setItem(metaKey, JSON.stringify(value)), transport, onStatus: setStatus });
           const library = await loadLibrary();
           client = library.createClient(config.url, config.publishableKey, { auth: { storageKey: 'ab-training-auth-' + new URL(config.url).hostname, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: authFlowForUrl(window.location.href) }, global: { fetch: timeoutFetch } });
           client.auth.onAuthStateChange((event, next) => {
@@ -347,7 +391,7 @@ const TrainingCloud = (() => {
       get base() { return engine?.meta.base || {}; },
     };
   }
-  return { create, configured, metaKey, authFlowForUrl };
+  return { create, configured, metaKey, authFlowForUrl, listChanges };
 })();
 
 if (typeof module !== 'undefined') module.exports = TrainingCloud;

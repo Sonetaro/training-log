@@ -7,13 +7,14 @@ const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character =>
 let storageBlocked = false;
 let cloud;
 let menuDirty = false;
-let data;
+let data, needsMigration = false;
 try {
   const saved = localStorage.getItem(storageKey);
   if (saved) {
     data = JSON.parse(saved);
     if (!model.validateData(data)) throw Error('保存データの形式を確認できません');
   } else {
+    needsMigration = true;
     data = model.migrate(JSON.parse(localStorage.getItem('ab-training-log-v1') || '[]'), JSON.parse(localStorage.getItem('ab-training-draft-v1') || 'null'));
   }
 } catch (error) {
@@ -23,7 +24,11 @@ try {
   element('warning').textContent = '保存データを読み込めませんでした。元のデータを保護するため上書きを停止しています。このページを開いたまま、チャットで状況を伝えてください。';
 }
 data.menus ??= model.clone(TrainingConfig.menus);
-data = model.upgradeMenus(data);
+{
+  const upgraded = model.upgradeMenus(data);
+  needsMigration ||= upgraded !== data;
+  data = upgraded;
+}
 let menuDraft = editableMenus(data.menus);
 let state = recordForDate(model.dateKey());
 let openedExercise = null;
@@ -121,19 +126,24 @@ function visibleSetCount(exercise) {
   return Math.min(200, sets.length + Number(extra));
 }
 
-function renderExercises() {
-  element('exercises').innerHTML = state.exercises.map((exercise, i) => {
-    const prior = model.previous(data.history, state, exercise.name);
-    const previous = prior ? '前回 ' + displayDate(prior.date) + '<br>' + prior.sets.map(set =>
-      '<span>' + escapeHTML(setText({ ...exercise, bodyweight: prior.bodyweight }, set)) + '</span>').join(' / ') : '前回の記録なし';
-    const rows = Array.from({length: visibleSetCount(exercise)}, (_, j) => setRow(exercise, i, j)).join('');
-    return `<details class="exercise" data-exercise="${i}" ${openedExercise === exercise.name ? 'open' : ''}>
-      <summary><h3 class="exercise-title">${escapeHTML(model.displayName(exercise.name))}</h3><span class="exercise-summary" id="summary-${i}">${escapeHTML(exerciseSummary(exercise))}</span></summary>
-      <div class="exercise-content"><p class="previous">${previous}</p>
+function exerciseContent(exercise, i) {
+  const prior = model.previous(data.history, state, exercise.name);
+  const previous = prior ? '前回 ' + displayDate(prior.date) + '<br>' + prior.sets.map(set =>
+    '<span>' + escapeHTML(setText({ ...exercise, bodyweight: prior.bodyweight }, set)) + '</span>').join(' / ') : '前回の記録なし';
+  const rows = Array.from({length: visibleSetCount(exercise)}, (_, j) => setRow(exercise, i, j)).join('');
+  return `<div class="exercise-content"><p class="previous">${previous}</p>
       <div class="setgrid set-heading${model.isBodyweight(exercise) ? ' body-load' : ''}"><span>組</span><span></span><span>重量 kg</span><span>回数</span><span></span></div>
       <div id="rows-${i}">${rows}</div>
       <details class="exercise-options"><summary>種目の設定</summary><label class="checkbox"><input type="checkbox" data-bodyweight="${i}" ${model.isBodyweight(exercise) ? 'checked' : ''}>自重種目（重量なしで記録）</label>
-      <button class="text-button danger" data-delete-exercise="${i}">種目を削除</button></details></div></details>`;
+      <button class="text-button danger" data-delete-exercise="${i}">種目を削除</button></details></div>`;
+}
+
+function renderExercises() {
+  element('exercises').innerHTML = state.exercises.map((exercise, i) => {
+    const open = openedExercise === exercise.name;
+    return `<details class="exercise" data-exercise="${i}" ${open ? 'open' : ''}>
+      <summary><h3 class="exercise-title">${escapeHTML(model.displayName(exercise.name))}</h3><span class="exercise-summary" id="summary-${i}">${escapeHTML(exerciseSummary(exercise))}</span></summary>
+      ${open ? exerciseContent(exercise, i) : ''}</details>`;
   }).join('') || '<p class="muted">種目を追加して記録を始めましょう。</p>';
 }
 
@@ -174,7 +184,7 @@ function recordForDate(date) {
   const drafts = Object.values(data.drafts).filter(record => record.date === date)
     .sort((left, right) => String(right.draftUpdated || '').localeCompare(String(left.draftUpdated || '')));
   const entered = drafts.find(record => record.exercises.some(exercise => exercise.sets.some(model.entered)));
-  const existing = entered || model.sortHistory(data.history).find(record => record.date === date);
+  const existing = entered || model.latest(data.history, record => record.date === date);
   if (existing) return model.clone(existing);
   const suggested = model.fresh(data.history, date, undefined, data.menus);
   const draft = drafts.find(item => item.mode === suggested.mode && item.cycleStep === suggested.cycleStep);
@@ -461,7 +471,7 @@ document.addEventListener('click', event => {
     persist(false);
     const matching = Object.values(data.drafts).find(record => record.date === state.date &&
       record.mode === action.mode && record.exercises.some(exercise => exercise.sets.some(model.entered)));
-    const saved = model.sortHistory(data.history).find(record => record.date === state.date && record.mode === action.mode);
+    const saved = model.latest(data.history, record => record.date === state.date && record.mode === action.mode);
     const blank = Object.values(data.drafts).find(record => record.date === state.date && record.mode === action.mode);
     if (matching || saved) state = model.clone(matching || saved);
     else {
@@ -584,9 +594,15 @@ element('exercises').addEventListener('change', event => {
 });
 element('exercises').addEventListener('toggle', event => {
   if (!event.target.matches('details.exercise') || !event.target.isConnected) return;
-  const name = state.exercises[Number(event.target.dataset.exercise)]?.name;
-  if (event.target.open) openedExercise = name;
-  else if (openedExercise === name) openedExercise = null;
+  const i = Number(event.target.dataset.exercise);
+  const exercise = state.exercises[i];
+  if (!exercise) return;
+  if (event.target.open) {
+    openedExercise = exercise.name;
+    if (!event.target.querySelector('.exercise-content')) {
+      event.target.insertAdjacentHTML('beforeend', exerciseContent(exercise, i));
+    }
+  } else if (openedExercise === exercise.name) openedExercise = null;
 }, true);
 element('date').onchange = event => changeDate(event.target.value);
 function bindDateArrow(button, offset, move = step => changeDate(model.shiftDate(state.date, step))) {
@@ -632,38 +648,47 @@ element('exercises').addEventListener('focusout', () => {
   setTimeout(() => { if (!element('exercises').contains(document.activeElement)) cloud?.refresh(); }, 0);
 });
 
-function applyCloudItem(row) {
+function applyCloudItems(rows) {
   if (storageBlocked) throw Error('Local storage is blocked');
-  let updated = model.clone(data);
-  updated.drafts[state.id] = model.clone(state);
-  if (row.item_key === 'menus') {
-    if (row.deleted) throw Error('Menu settings cannot be deleted');
-    updated = model.applyMenus(updated, row.payload);
+  // Stage a pull without touching live data until the single storage write succeeds.
+  let updated = { ...data, drafts: { ...data.drafts, [state.id]: model.clone(state) } };
+  const menu = rows.find(row => row.item_key === 'menus');
+  if (menu) {
+    if (menu.deleted) throw Error('Menu settings cannot be deleted');
+    updated = model.applyMenus(updated, menu.payload);
     updated.menusEdited = true;
-  } else {
+  }
+  const history = new Map(updated.history.map(record => [record.id, record]));
+  let today, checkRotation = false;
+  for (const row of rows) {
+    if (row === menu) continue;
     const id = row.item_key.slice(7);
     if (row.deleted) {
-      updated.history = updated.history.filter(record => record.id !== id);
+      history.delete(id);
       delete updated.drafts[id];
-    } else {
-      const previous = updated.drafts[id] || updated.history.find(record => record.id === id) || {};
-      const record = { ...previous, ...model.clone(row.payload), draftUpdated: row.updated_at };
-      for (const key of ['rotation', 'cycleStep', 'menuLabel']) {
-        if (!(key in row.payload)) delete record[key];
-      }
-      updated.drafts[id] = record;
-      updated.history = model.syncRecord(updated.history, record, row.updated_at);
+      continue;
+    }
+    const previous = updated.drafts[id] || history.get(id) || {};
+    const record = { ...previous, ...model.clone(row.payload), draftUpdated: row.updated_at };
+    for (const key of ['rotation', 'cycleStep', 'menuLabel']) {
+      if (!(key in row.payload)) delete record[key];
+    }
+    updated.drafts[id] = record;
+    history.delete(id);
+    const [completed] = model.syncRecord([], record, row.updated_at);
+    if (completed) history.set(id, completed);
+    if (!id.startsWith('csv:')) {
+      if (record.date === state.date && (!state.manualMode || record.mode === state.mode)) today ??= record;
+      if (record.date < state.date) checkRotation = true;
     }
   }
-  let nextState = updated.drafts[state.id];
-  if (!nextState) nextState = model.fresh(updated.history, state.date, state.mode, updated.menus);
-  if (!row.deleted && row.item_key.startsWith('record:') && !row.item_key.startsWith('record:csv:') &&
-      !nextState.exercises.some(exercise => exercise.sets.some(model.entered))) {
-    if (row.payload.date === state.date && (!state.manualMode || row.payload.mode === state.mode)) {
-      nextState = updated.drafts[row.payload.id];
-    } else if (!state.manualMode && row.payload.date < state.date) {
+  updated.history = [...history.values()];
+  let nextState = updated.drafts[state.id] || model.fresh(updated.history, state.date, state.mode, updated.menus);
+  if (!nextState.exercises.some(exercise => exercise.sets.some(model.entered))) {
+    if (today) nextState = today;
+    else if (!state.manualMode && checkRotation) {
       const suggested = model.fresh(updated.history, state.date, undefined, updated.menus);
-      if (suggested.mode !== state.mode || suggested.cycleStep !== state.cycleStep) nextState = {...suggested, id: state.id};
+      if (suggested.mode !== nextState.mode || suggested.cycleStep !== nextState.cycleStep) nextState = {...suggested, id: nextState.id};
     }
   }
   updated.drafts[nextState.id] = model.clone(nextState);
@@ -677,14 +702,54 @@ function applyCloudItem(row) {
   if (!element('settings').hidden && !menuDirty) renderMenus();
 }
 
-window.addEventListener('pagehide', () => persist(false));
+// Edits are persisted synchronously on input. A page transition is not an edit.
 window.addEventListener('pageshow', event => {
   if (event.persisted) changeDate(model.dateKey());
 });
-persist(false);
+if (needsMigration) persist(false);
 renderRecord();
 const measurements = createMeasurements({ element, model, displayDate, bindDateArrow });
-const imports = createCSVImport({ element, escapeHTML });
+// Keep the import panel out of startup, including its history and draft queries.
+function lazyImports() {
+  const panel = element('csvImport'), status = element('csvLoading');
+  let api, loading = false, args = [null], latest;
+  panel.addEventListener('toggle', () => {
+    if (!panel.open || loading) return;
+    if (api) { api.refresh(latest); return; }
+    loading = true;
+    status.hidden = false;
+    status.textContent = '読み込み中…';
+    const script = document.createElement('script');
+    script.src = 'csv-import.js?v=20261220-direct';
+    script.onload = () => {
+      api = createCSVImport({ element, escapeHTML });
+      api.setUser(...args);
+      api.refresh(latest);
+      loading = false;
+      status.hidden = true;
+      element('csvTools').hidden = false;
+    };
+    script.onerror = () => {
+      loading = false;
+      script.remove();
+      status.textContent = '読み込めませんでした。通信状態を確認し、この項目を開き直してください。';
+    };
+    document.head.append(script);
+  });
+  return {
+    setUser(...next) {
+      if (args[0] !== next[0]) latest = null;
+      args = next;
+      api?.setUser(...next);
+    },
+    refresh(base) {
+      if (!args[0]) return;
+      latest = base;
+      if (panel.open) api?.refresh(base);
+    },
+  };
+}
+const imports = lazyImports();
 const transfer = MenuTransfer.create({
   el:element, model, save:saveMenus, sync:()=>cloud.sync(),
   state:()=>{
@@ -698,8 +763,9 @@ cloud = TrainingCloud.create({
   config: TrainingCloudConfig,
   model,
   read: base => TrainingSync.itemsFromData(data, base, model, TrainingConfig.menus),
-  apply: applyCloudItem,
+  applyBatch: applyCloudItems,
   canApply: row => !(row.item_key === 'menus' && menuDirty) && !element('exercises').contains(document.activeElement),
   blocked: () => storageBlocked,
 });
-if (!storageBlocked) void cloud.start();
+// Give the local record a paint before parsing the sync cache and loading auth.
+if (!storageBlocked) requestAnimationFrame(() => setTimeout(() => { void cloud.start(); }, 0));

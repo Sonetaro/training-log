@@ -45,17 +45,31 @@ const TrainingModel = (() => {
     const remaining = history.filter(item => item.id !== record.id);
     return exercises.length ? [...remaining, { ...clone(record), exercises, updated: now }] : remaining;
   };
-  const sortHistory = history => [...history].sort((left, right) => right.date.localeCompare(left.date) || String(right.updated || '').localeCompare(String(left.updated || '')));
+  const newestFirst = (left, right) => right.date.localeCompare(left.date) ||
+    String(right.updated || '').localeCompare(String(left.updated || ''));
+  const sortHistory = history => [...history].sort(newestFirst);
+  // Preserve the same order and tie-breaking as sortHistory().find() without sorting.
+  function latest(history, matches) {
+    let best;
+    for (const record of history) {
+      if ((!best || newestFirst(record, best) < 0) && matches(record)) best = record;
+    }
+    return best;
+  }
   const displayName = name => name === 'ブルガリアンスクワット（軽め）' ? 'ブルガリアンスクワット' : name;
   const exerciseKey = name => ['チンニング', '懸垂', 'チンニング（懸垂）'].includes(name) ? 'チンニング' : ['ディップ', 'ディップス'].includes(name) ? 'ディップス' : displayName(name);
   const previous = (history, record, name) => {
-    for (const prior of sortHistory(history)) {
-      if (prior.id === record.id || prior.date >= record.date) continue;
-      const exercise = prior.exercises.find(item => exerciseKey(item.name) === exerciseKey(name));
-      const sets = exercise?.sets.filter(set => validSet(exercise, set));
-      if (sets?.length) return { date: prior.date, sets, bodyweight: isBodyweight(exercise) };
-    }
-    return null;
+    const key = exerciseKey(name);
+    const findExercise = prior => prior.exercises.find(item => exerciseKey(item.name) === key);
+    const prior = latest(history, candidate => {
+      if (candidate.id === record.id || candidate.date >= record.date) return false;
+      const exercise = findExercise(candidate);
+      return exercise?.sets.some(set => validSet(exercise, set));
+    });
+    if (!prior) return null;
+    const exercise = findExercise(prior);
+    const sets = exercise.sets.filter(set => validSet(exercise, set));
+    return { date: prior.date, sets, bodyweight: isBodyweight(exercise) };
   };
   const recommendations = (history, record, menus = configuration.menus) => {
     const frequency = new Map();
@@ -78,7 +92,7 @@ const TrainingModel = (() => {
   const sameRotation = (left, right) => left.length === right.length && left.every((id, i) => id === right[i]);
   const nextCycleStep = (history, date, menus = configuration.menus) => {
     const rotation = rotationOf(menus);
-    const last = sortHistory(history).find(record => record.date <= date &&
+    const last = latest(history, record => record.date <= date &&
       Number.isInteger(record.cycleStep) && countSets(record) > 0);
     if (!last || !sameRotation(rotationOf(last), rotation)) return 0;
     return (last.cycleStep + 1) % rotation.length;
@@ -243,7 +257,7 @@ const TrainingModel = (() => {
     }
     return Object.values(data.timers).every(timer => Number.isFinite(timer.elapsedMs) && timer.elapsedMs >= 0 && (timer.startedAt === null || Number.isFinite(timer.startedAt) && timer.startedAt >= 0));
   };
-  return { validAssist, assisted, weightText, menuIds, rotationOf, maxMenus, maxSteps, displayName, templates, blankSet, uid, clone, dateKey, validDate, shiftDate, isBodyweight, entered, numeric, validSet, volume, countSets, syncRecord, sortHistory, previous, recommendations, fresh, nextCycleStep, validMenus, applyMenus, upgradeMenus, recordLabel, updateSet, elapsedMs, stopTimer, startTimer, formatTime, bodyMetrics, isRecord, empty, migrate, validateData };
+  return { validAssist, assisted, weightText, menuIds, rotationOf, maxMenus, maxSteps, displayName, templates, blankSet, uid, clone, dateKey, validDate, shiftDate, isBodyweight, entered, numeric, validSet, volume, countSets, syncRecord, sortHistory, latest, previous, recommendations, fresh, nextCycleStep, validMenus, applyMenus, upgradeMenus, recordLabel, updateSet, elapsedMs, stopTimer, startTimer, formatTime, bodyMetrics, isRecord, empty, migrate, validateData };
 })();
 
 if (typeof module !== 'undefined') module.exports = TrainingModel;

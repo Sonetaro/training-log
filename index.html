@@ -11,18 +11,17 @@
   <title>トレーニング記録</title>
   <link rel="stylesheet" href="styles.css?v=20261220-direct">
   <script src="config.js?v=20261211-review" defer></script>
-  <script src="model.js?v=20261217-assist" defer></script>
+  <script src="model.js?v=20261221-fast" defer></script>
   <script src="cloud-config.js" defer></script>
-  <script src="sync.js?v=20261217-csv" defer></script>
+  <script src="sync.js?v=20261221-fast" defer></script>
   <script src="review.js?v=20261220-direct" defer></script>
   <script src="invites.js?v=20261217-invite" defer></script>
   <script src="requests.js?v=20261217-requests" defer></script>
   <script src="measurements.js?v=20261217-body" defer></script>
   <script src="fitbit.js?v=20261220-direct" defer></script>
-  <script src="cloud.js?v=20261220-direct" defer></script>
-  <script src="csv-import.js?v=20261220-direct" defer></script>
+  <script src="cloud.js?v=20261221-fast" defer></script>
   <script src="menu-transfer.js?v=20261218" defer></script>
-  <script src="app.js?v=20261218" defer></script>
+  <script src="app.js?v=20261221-fast" defer></script>
 </head>
 <body>
   <main>
@@ -231,6 +230,8 @@
       <p id="inviteError" class="muted" role="status" hidden>招待権限を確認できませんでした。<button id="retryInvites" class="text-button">再試行</button></p>
       <details id="csvImport">
         <summary>過去の記録を取り込む</summary>
+        <p id="csvLoading" role="status" hidden></p>
+        <div id="csvTools" hidden>
         <section id="draftInbox" hidden>
           <div class="row between"><h3>移行前の下書き</h3><button id="draftRefresh">更新</button></div>
           <p class="muted" id="draftStatus" role="status"></p>
@@ -259,6 +260,7 @@
         </div>
         <button id="csvLogin" class="text-button">ログインして取り込む</button>
         <div id="csvBatches" hidden><h3>取り込み履歴</h3><p class="muted">取り消すと、取り込み後に編集していない記録だけを削除します。</p><div id="csvUndoList"></div></div>
+        </div>
       </details>
     </section>
   </main>

@@ -2,8 +2,22 @@
 
 const TrainingSync = (() => {
   const clone = value => JSON.parse(JSON.stringify(value));
-  const canonical = value => JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
-  const same = (left, right) => canonical(left ?? null) === canonical(right ?? null);
+  // Payloads are JSON values. Compare directly without serializing or sorting keys.
+  function equal(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (Array.isArray(a)) {
+      if (!Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (!equal(a[i], b[i])) return false;
+      return true;
+    }
+    if (Array.isArray(b)) return false;
+    const keys = Object.keys(a);
+    if (keys.length !== Object.keys(b).length) return false;
+    for (const key of keys) if (!Object.hasOwn(b, key) || !equal(a[key], b[key])) return false;
+    return true;
+  }
+  const same = (left, right) => equal(left ?? null, right ?? null);
   const valueOf = row => row && !row.deleted ? row.payload : null;
   const blankMeta = () => ({ version: 1, project: '', ownerId: null, base: {} });
   const validMeta = meta => meta && meta.version === 1 && typeof meta.project === 'string' && (meta.ownerId === null || typeof meta.ownerId === 'string') && meta.base && typeof meta.base === 'object' && !Array.isArray(meta.base) && Object.entries(meta.base).every(([key, row]) => row && row.item_key === key && Number.isSafeInteger(row.revision) && row.revision > 0 && typeof row.deleted === 'boolean');
@@ -33,12 +47,12 @@ const TrainingSync = (() => {
   const validPayload = (key, payload, model) => key === 'menus' ? model.validMenus(payload) : key.startsWith('record:') && payload?.id === key.slice(7) && model.isRecord(payload);
 
   class Engine {
-    constructor({ project, meta = blankMeta(), read, apply, canApply = () => true, saveMeta, transport, onStatus = () => {} }) {
+    constructor({ project, meta = blankMeta(), read, apply, applyBatch, canApply = () => true, saveMeta, transport, onStatus = () => {} }) {
       if (!validMeta(meta)) throw Error('同期情報を読み込めません');
       this.project = project;
-      this.meta = clone(meta);
+      this.meta = { ...meta, base: { ...meta.base } };
       this.read = read;
-      this.apply = apply;
+      this.applyBatch = applyBatch || (rows => rows.forEach(apply));
       this.canApply = canApply;
       this.deferred = false;
       this.saveMeta = saveMeta;
@@ -52,7 +66,7 @@ const TrainingSync = (() => {
     bind(userId) {
       if (userId && ((this.meta.ownerId && this.meta.ownerId !== userId) || (this.meta.project && this.meta.project !== this.project))) throw Error('この端末の記録は別のアカウントまたは保存先と接続されています。元のアカウントでログインしてください。');
       if (userId !== this.userId) this.epoch++;
-      if (userId) {
+      if (userId && (!this.meta.ownerId || !this.meta.project)) {
         const next = { ...this.meta, project: this.project, ownerId: userId };
         this.saveMeta(next);
         this.meta = next;
@@ -63,36 +77,40 @@ const TrainingSync = (() => {
       const local = this.read(this.meta.base);
       return [...new Set([...Object.keys(local), ...Object.keys(this.meta.base)])].filter(key => !same(local[key], valueOf(this.meta.base[key])));
     }
-    acknowledge(row) {
-      const next = { ...this.meta, base: { ...this.meta.base, [row.item_key]: clone(row) } };
+    acknowledge(rows) {
+      if (!rows.length) return;
+      const next = { ...this.meta, base: { ...this.meta.base } };
+      for (const row of rows) next.base[row.item_key] = clone(row);
       this.saveMeta(next);
       this.meta = next;
-      delete this.conflicts[row.item_key];
+      for (const row of rows) delete this.conflicts[row.item_key];
     }
-    reconcile(row) {
-      const key = row.item_key;
-      const base = this.meta.base[key];
-      // Unchanged revisions are common when polling large imported histories.
-      if (base && base.revision === row.revision && same(base, row)) return;
-      const local = this.read(this.meta.base)[key] ?? null;
-      const remote = valueOf(row);
-      if (same(local, remote)) { this.acknowledge(row); return; }
-      if (base && row.revision < base.revision) throw Error('同期先の更新番号が古いため停止しました。');
-      if (base && row.revision === base.revision) return;
-      if (same(local, valueOf(base))) {
-        if (!this.canApply(row)) { this.deferred = true; return; }
-        this.apply(row);
-        this.acknowledge(row);
-      } else {
-        this.conflicts[key] = clone(row);
+    reconcile(rows) {
+      // Compare a single local snapshot, then persist once before advancing revisions.
+      let local;
+      const accepted = [], changes = [];
+      for (const row of rows) {
+        const key = row.item_key, base = this.meta.base[key];
+        if (base && row.revision === base.revision) continue;
+        if (base && row.revision < base.revision) throw Error('同期先の更新番号が古いため停止しました。');
+        local ??= this.read(this.meta.base);
+        const value = local[key] ?? null;
+        if (!same(value, valueOf(row))) {
+          if (!same(value, valueOf(base))) { this.conflicts[key] = clone(row); continue; }
+          if (!this.canApply(row)) { this.deferred = true; continue; }
+          changes.push(row);
+        }
+        accepted.push(row);
       }
+      if (changes.length) this.applyBatch(changes);
+      this.acknowledge(accepted);
     }
     async resolve(key, choice, recover) {
       const row = this.conflicts[key];
       if (!row || !['local', 'remote'].includes(choice)) return;
       recover({ key, local: this.read(this.meta.base)[key] ?? null, remote: clone(row), resolvedAt: new Date().toISOString() });
-      if (choice === 'remote') this.apply(row);
-      this.acknowledge(row);
+      if (choice === 'remote') this.applyBatch([row]);
+      this.acknowledge([row]);
     }
     sync() {
       if (this.running) return this.running;
@@ -102,19 +120,20 @@ const TrainingSync = (() => {
       this.running = (async () => {
         this.onStatus('syncing');
         this.deferred = false;
-        const rows = await this.transport.list(this.userId);
+        const rows = await this.transport.list(this.userId, this.meta.base);
         if (!active()) return;
-        for (const row of rows) this.reconcile(row);
-        for (const key of this.pending()) {
+        this.reconcile(rows);
+        const pending = this.pending();
+        for (const key of pending) {
           if (!active()) return;
           if (this.conflicts[key]) continue;
           const payload = this.read(this.meta.base)[key] ?? null;
           const result = await this.transport.put(this.userId, key, payload, this.meta.base[key]?.revision || 0);
           if (!active()) return;
-          if (result.ok) this.acknowledge(result.item);
-          else this.reconcile(result.item);
+          if (result.ok) this.acknowledge([result.item]);
+          else this.reconcile([result.item]);
         }
-        if (active()) this.onStatus(Object.keys(this.conflicts).length ? 'conflict' : this.pending().length ? 'pending' : this.deferred ? 'editing' : 'synced');
+        if (active()) this.onStatus(Object.keys(this.conflicts).length ? 'conflict' : pending.length && this.pending().length ? 'pending' : this.deferred ? 'editing' : 'synced');
       })().catch(error => {
         if (active()) this.onStatus('error', error);
       }).finally(() => { this.running = null; });

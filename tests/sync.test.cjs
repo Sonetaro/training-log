@@ -218,3 +218,69 @@ test('incoming changes wait until editing finishes', async () => {
   assert.equal(second.state.items.a.reps, 8);
   assert.equal(second.state.statuses.at(-1), 'synced');
 });
+
+test('resume pages through revisions, loading only changed records including deletions', async () => {
+  const rows = Array.from({length: 501}, (_, i) => ({
+    item_key: 'record:' + String(i).padStart(3, '0'), revision: 1, user_id: 'u', deleted: false,
+  }));
+  const base = Object.fromEntries(rows.map(row => [row.item_key, clone(row)]));
+  const requests = [];
+  async function request(owner, path, options) {
+    const q = new URL(path, 'https://test.invalid').searchParams;
+    assert.equal(owner, 'u');
+    assert.equal(q.get('user_id'), 'eq.u');
+    assert.equal(options.cache, 'no-store');
+    requests.push(q);
+    const filter = q.get('item_key');
+    const keys = filter.startsWith('in.') ? JSON.parse('[' + filter.slice(4,-1) + ']') : null;
+    const page = rows.filter(row => keys ? keys.includes(row.item_key) : row.item_key > filter.slice(3))
+      .slice(0, Number(q.get('limit')));
+    return q.get('select') === 'item_key,revision' ? page.map(({item_key, revision}) => ({item_key, revision})) : page;
+  }
+  const check = (row, user) => { assert.equal(row.user_id, user); return row; };
+  assert.deepEqual(await cloud.listChanges(request, 'u', base, check), []);
+  assert.deepEqual(requests.map(q => q.get('select')), ['item_key,revision', 'item_key,revision']);
+  assert.equal(requests[1].get('item_key'), 'gt.record:499');
+  for (const row of rows.slice(-41)) row.revision++;
+  rows.at(-1).deleted = true;
+  delete base[rows[0].item_key];
+  assert.deepEqual(await cloud.listChanges(request, 'u', base, check), [rows[0], ...rows.slice(-41)]);
+  assert.deepEqual(requests.slice(4).map(q => q.get('limit')), ['40', '2']);
+  assert.deepEqual(await cloud.listChanges(request, 'u', {}, check), rows);
+});
+
+test('incomplete, stale or wrong-owner responses cannot advance sync', async () => {
+  const item_key = 'record:1';
+  const base = { [item_key]: { revision: 1 } };
+  for (const invalid of [[], [{item_key, revision: 1, user_id: 'u'}], [{item_key, revision: 2, user_id: 'other'}]]) {
+    const pages = [[{ item_key, revision: 2 }], invalid];
+    await assert.rejects(cloud.listChanges(async () => pages.shift(), 'u', base,
+      (row, user) => assert.equal(row.user_id, user)));
+  }
+});
+
+test('a pull saves one batch before acknowledging revisions and retries failed storage', async () => {
+  const server = backend();
+  for (let i = 0; i < 100; i++) await server.put('u', 'record:' + i, {i}, 0);
+  const local = {}, events = [];
+  let fail = true;
+  const engine = new sync.Engine({
+    project: 'test', transport: server, read: () => local,
+    applyBatch(rows) {
+      assert.equal(rows.length, 100);
+      if (fail) throw Error('full');
+      events.push('apply');
+      for (const row of rows) local[row.item_key] = row.payload;
+    },
+    saveMeta() { events.push('meta'); },
+  });
+  engine.bind('u');
+  events.length = 0;
+  await engine.sync();
+  assert.deepEqual(engine.meta.base, {});
+  fail = false;
+  await engine.sync();
+  await engine.sync();
+  assert.deepEqual(events, ['apply', 'meta']);
+  assert.equal(Object.keys(engine.meta.base).length, 100);
+});
